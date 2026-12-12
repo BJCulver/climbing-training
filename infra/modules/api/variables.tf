@@ -46,3 +46,8 @@ variable "lambda_memory_mb" {
   type    = number
   default = 512
 }
+
+variable "cors_allowed_origins" {
+  description = "Browser origins allowed to call the API (the web app's URLs)."
+  type        = list(string)
+}

@@ -47,6 +47,7 @@ module "api" {
   audio_bucket_arn     = module.storage.audio_bucket_arn
   cognito_user_pool_id = module.auth.user_pool_id
   cognito_client_id    = module.auth.client_id
+  cors_allowed_origins = var.cors_allowed_origins
 }
 
 module "pipeline" {

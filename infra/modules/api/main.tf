@@ -37,6 +37,15 @@ resource "aws_lambda_function" "api" {
 resource "aws_apigatewayv2_api" "this" {
   name          = "${var.name_prefix}-api"
   protocol_type = "HTTP"
+
+  # With this set, API Gateway answers CORS preflights itself — they never
+  # reach the JWT-authorized route (browsers don't send tokens on OPTIONS).
+  cors_configuration {
+    allow_origins = var.cors_allowed_origins
+    allow_methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+    allow_headers = ["authorization", "content-type"]
+    max_age       = 3600
+  }
 }
 
 resource "aws_apigatewayv2_stage" "default" {

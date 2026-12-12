@@ -1,10 +1,94 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { API_BASE_URL } from './lib/api'
+import type { AuthConfig } from './lib/auth'
+import { server } from './test/msw-server'
+
+const config: AuthConfig = {
+  domain: 'https://example.auth.us-east-1.amazoncognito.com',
+  clientId: 'client-123',
+  redirectUri: 'http://localhost:3000/callback',
+  logoutUri: 'http://localhost:3000/',
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+  window.history.replaceState(null, '', '/')
+})
+
+function signIn() {
+  localStorage.setItem(
+    'climbing.auth.tokens',
+    JSON.stringify({ accessToken: 'tok', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 }),
+  )
+}
 
 describe('App', () => {
-  it('renders the log page shell', async () => {
-    render(<App />)
+  it('shows a sign-in button when signed out, which redirects to Cognito', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    render(<App config={config} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /sign in/i }))
+    await vi.waitFor(() =>
+      expect(assign).toHaveBeenCalledWith(expect.stringContaining('/oauth2/authorize?')),
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the log page and sends the token when signed in', async () => {
+    let authHeader: string | null = null
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, ({ request }) => {
+        authHeader = request.headers.get('Authorization')
+        return HttpResponse.json([])
+      }),
+    )
+    signIn()
+    render(<App config={config} />)
+
     expect(await screen.findByRole('heading', { name: /log a session/i })).toBeInTheDocument()
+    await vi.waitFor(() => expect(authHeader).toBe('Bearer tok'))
+  })
+
+  it('completes a login callback, then lands on the log page at /', async () => {
+    sessionStorage.setItem(
+      'climbing.auth.pending',
+      JSON.stringify({ verifier: 'v', state: 's1' }),
+    )
+    server.use(
+      http.post(`${config.domain}/oauth2/token`, () =>
+        HttpResponse.json({ access_token: 'fresh', refresh_token: 'r', expires_in: 3600 }),
+      ),
+    )
+    window.history.replaceState(null, '', '/callback?code=abc&state=s1')
+
+    render(<App config={config} />)
+
+    expect(await screen.findByRole('heading', { name: /log a session/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('shows an error and stays signed out on a bad callback', async () => {
+    window.history.replaceState(null, '', '/callback?code=abc&state=forged')
+    render(<App config={config} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/sign-in failed/i)
+    expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument()
+  })
+
+  it('sign out clears the session', async () => {
+    signIn()
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, origin: 'http://localhost:3000' })
+    render(<App config={config} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /sign out/i }))
+    expect(localStorage.getItem('climbing.auth.tokens')).toBeNull()
+    expect(assign).toHaveBeenCalledWith(expect.stringContaining('/logout?'))
+    vi.unstubAllGlobals()
   })
 })
