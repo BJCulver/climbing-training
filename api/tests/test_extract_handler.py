@@ -32,13 +32,25 @@ def pending_session(sample_user) -> Session:
 
 
 def _event(job_name: str, status: str = "COMPLETED") -> dict:
+    """The real EventBridge shape — captured from a live run. It has no Media/output
+    location; an earlier fixture invented one, which hid a crash in production."""
     return {
-        "detail": {
-            "TranscriptionJobName": job_name,
-            "TranscriptionJobStatus": status,
-            "Media": {"MediaFileUri": f"s3://{BUCKET}/uploads/whatever.webm"},
-        }
+        "version": "0",
+        "detail-type": "Transcribe Job State Change",
+        "source": "aws.transcribe",
+        "account": "123456789012",
+        "region": "us-east-1",
+        "resources": [],
+        "detail": {"TranscriptionJobName": job_name, "TranscriptionJobStatus": status},
     }
+
+
+@pytest.fixture(autouse=True)
+def audio_bucket_env(monkeypatch):
+    from app.dynamo import reset_clients
+
+    monkeypatch.setenv("AUDIO_BUCKET", BUCKET)
+    reset_clients()
 
 
 def _put_transcript(job_name: str, text: str) -> None:
@@ -132,3 +144,9 @@ def test_invoke_bedrock_builds_the_request_and_unwraps_the_text():
     assert captured["model_id"] == "m-1"
     assert "hello" in captured["body"]["messages"][0]["content"]
     assert captured["body"]["system"] == extract_module.EXTRACTION_SYSTEM_PROMPT
+
+
+def test_missing_transcript_marks_draft_failed_instead_of_crashing(pending_session):
+    boto3.client("s3", region_name="us-east-1").create_bucket(Bucket=BUCKET)  # no transcript in it
+    extract_module.handler(_event(job_name_for_session(pending_session.session_id)), None)
+    assert sessions_repo.get(pending_session.session_id).ai_status == AiStatus.extraction_failed

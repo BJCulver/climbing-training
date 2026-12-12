@@ -150,10 +150,21 @@ def handler(event: dict, _context: Any) -> None:
         sessions_repo.put(session)
         return
 
-    transcript_bucket = detail["Media"]["MediaFileUri"].split("/")[2]
-    transcript_obj = s3_client.get_object(
-        Bucket=transcript_bucket, Key=f"transcripts/{job_name}.json"
-    )
-    transcribe_output = json.loads(transcript_obj["Body"].read())
-    transcript = transcribe_output["results"]["transcripts"][0]["transcript"]
+    # The real "Transcribe Job State Change" event carries only the job name
+    # and status — no media/output location. Transcripts are written to the
+    # audio bucket by design (see transcribe.start_transcription_job).
+    try:
+        transcript_obj = s3_client.get_object(
+            Bucket=settings.audio_bucket, Key=f"transcripts/{job_name}.json"
+        )
+        transcribe_output = json.loads(transcript_obj["Body"].read())
+        transcript = transcribe_output["results"]["transcripts"][0]["transcript"]
+    except (ClientError, BotoCoreError, KeyError, IndexError, ValueError):
+        # Deterministic failure: mark it so the user can fill it in, rather
+        # than raise (Lambda would retry the same failure) and leave the
+        # draft stuck at "transcribing".
+        logger.exception("Couldn't read transcript for session %s", session_id)
+        session.ai_status = AiStatus.extraction_failed
+        sessions_repo.put(session)
+        return
     draft_from_text(session, transcript, bedrock_client, settings.bedrock_model_id)
