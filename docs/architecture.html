@@ -20,7 +20,7 @@
 </head>
 <body>
 <h1>Climbing Training App — Architecture</h1>
-<p class="caption">Mobile-first PWA → AWS (API Gateway + Lambda + RDS Postgres), with an async voice-memo → Transcribe → Bedrock (Claude) pipeline for AI-assisted session logging.</p>
+<p class="caption">Mobile-first PWA → AWS (API Gateway + Lambda + DynamoDB), with an async voice-memo → Transcribe → Bedrock (Claude) pipeline for AI-assisted session logging. No VPC — see docs/decisions/0009.</p>
 
 <pre class="mermaid">
 flowchart LR
@@ -34,8 +34,7 @@ flowchart LR
     PWA -->|"OAuth2/PKCE"| Cognito["Cognito User Pool"]
     PWA -->|"HTTPS API calls"| APIGW["API Gateway (HTTP API)"]
     APIGW --> Lambda["Lambda: FastAPI via Mangum"]
-    Lambda -->|"VPC endpoint"| SecretsMgr["Secrets Manager"]
-    Lambda --> RDS[("RDS Postgres (private subnet)")]
+    Lambda --> DDB[("DynamoDB (8 tables, on-demand)")]
 
     PWA -->|"presigned PUT"| S3Audio["S3: audio uploads"]
     S3Audio -->|"S3 event"| LambdaStart["Lambda: start Transcribe job"]
@@ -43,7 +42,7 @@ flowchart LR
     Transcribe -->|"job-complete event"| EventBridge
     EventBridge --> LambdaExtract["Lambda: Bedrock extraction"]
     LambdaExtract --> Bedrock["Bedrock: Claude"]
-    LambdaExtract --> RDS
+    LambdaExtract --> DDB
   end
 </pre>
 

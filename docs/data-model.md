@@ -1,32 +1,40 @@
 # Data model
 
-The conceptual model was proved out in a Google Sheet before any code existed (see `docs/planning/climbing-coaching-conversation.md`). The concepts carry over directly; two places where the Sheet's *physical* shape was a spreadsheet-specific workaround were deliberately generalized rather than ported as-is (see "Departures from the Sheet" below).
+DynamoDB, 8 tables, `PAY_PER_REQUEST` billing (see `docs/decisions/0009-dynamodb-over-rds-postgres.md` for why — this replaced an RDS Postgres design that cost ~$60/month sitting idle). Each table's key schema is chosen for the specific access pattern it needs to serve, not generic CRUD — that's the real difference from the relational version this superseded.
 
-This is the reference for the SQLAlchemy models in `api/app/models.py` — when they diverge, this file is wrong and should be updated, not the other way around.
+This is the reference for `api/app/repositories/*.py` — when they diverge, this file is wrong and should be updated.
 
 ## Tables
 
-| Table | Key columns | = Sheet tab | Notes |
-|---|---|---|---|
-| `users` | id, email, cognito_sub, created_at | — | Didn't exist in the Sheet (single user). Every other table has a `user_id`. |
-| `cycles` | id, user_id, label, start_date, end_date, notes | Overview's block calendar / Schedule's Cycle column | |
-| `block_templates` | id, user_id, name, source, status, parent_template_id | Block Templates (template identity) | `source`/`status`/`parent_template_id` don't exist in the Sheet — see below. |
-| `block_template_weeks` | id, block_template_id, week_number, prescription (JSONB) | Block Templates (per-week rows) | `prescription` replaces fixed Session A/B/C/Fingerboard/Prehab columns — see below. |
-| `schedule_weeks` | id, user_id, cycle_id, week_start_date, week_end_date, block_template_id, week_number, label, notes | Schedule | Real date-range query replaces the Sheet's hardcoded-range VLOOKUP. |
-| `sessions` | id, user_id, date, schedule_week_id, session_type, duration_min, effort, pain, notes, raw_input_text, raw_input_audio_s3_key, ai_processed, ai_status | Daily Log | The `raw_input_*`/`ai_*` columns are new — they support the AI logging pipeline. |
-| `workout_entries` | id, user_id, session_id, date, exercise, metrics (JSONB), rpe, notes | Workout Detail | `metrics` replaces fixed Value1/Unit1/Value2/Unit2 columns — see below. |
-| `test_checkpoints` | id, user_id, cycle_id, planned_date, checkpoint_label, status | Test Schedule | |
-| `test_results` | id, user_id, checkpoint_id, test_name, result, unit, notes, recorded_date | Test Results | |
+| Table | Keys | Access pattern it serves |
+|---|---|---|
+| `users` | PK `user_id` · GSI1 PK `cognito_sub` | Point lookup by id; look up by Cognito sub during auth |
+| `cycles` | PK `user_id` · SK `cycle_id` | List all cycles for a user |
+| `block_templates` | PK `user_id` · SK `template_id` | List/get templates for a user. `weeks` is a nested list attribute (`[{week_number, prescription}, ...]`) — weeks are never read independently of their template, so there's no separate table for them (see below). |
+| `schedule_weeks` | PK `user_id` · SK `week_start_date` (ISO string) | "Which week covers date X" — query PK=user_id, SK ≤ X, descending, limit 1, then verify `week_end_date` ≥ X in code. "List all weeks for a user" is the same query with no SK bound. |
+| `sessions` | PK `session_id` · GSI1 PK `user_id`, SK `date#session_id` | Point lookup by id (the AI pipeline recovers a session_id alone from the Transcribe job name — this is why the table's own PK is session_id, not user_id). GSI1 serves "list a user's sessions by date." |
+| `workout_entries` | PK `user_id` · SK `date#entry_id` · GSI1 PK `user_id`, SK `exercise#date` | "List entries for a user by date" (table); "progression over time for exercise X" (GSI1) — this is what feeds the Dashboard charts. |
+| `test_checkpoints` | PK `user_id` · SK `planned_date#checkpoint_id` | List checkpoints for a user in chronological order. |
+| `test_results` | PK `user_id` · SK `test_name#recorded_date#result_id` | "All results for test X over time" via `begins_with(SK, test_name)` — the Dashboard's main query, directly, not a scan. |
 
-## Departures from the Sheet
+## Item shapes (the Pydantic models in `app/schemas.py` are the source of truth; this is the summary)
 
-A spreadsheet needs fixed columns. Two places in the original design used fixed columns to represent genuinely variable-shaped data, which was a constraint of the medium, not a feature of the domain. Both are generalized here:
+- **users**: `user_id, email, cognito_sub, created_at`
+- **cycles**: `user_id, cycle_id, label, start_date, end_date, notes`
+- **block_templates**: `user_id, template_id, name, source (hand_authored|ai_generated), status (active|proposed|archived), parent_template_id, weeks: [{week_number, prescription}]`
+  - `prescription`: `{sessions: [{role, description, progression_rule}], fingerboard: {...}, prehab: {...}, notes}` — unchanged from the relational version; this shape was already generic (see `docs/decisions/0007`), DynamoDB's native nested attributes just mean it no longer needs a JSONB workaround to store it.
+- **schedule_weeks**: `user_id, week_start_date, week_end_date, cycle_id, block_template_id, week_number, label, notes`
+- **sessions**: `session_id, user_id, date, schedule_week_id, session_type, duration_min, effort, pain, notes, raw_input_text, raw_input_audio_s3_key, ai_processed, ai_status`
+- **workout_entries**: `user_id, entry_id, date, session_id, exercise, metrics: {...}, rpe, notes`
+- **test_checkpoints**: `user_id, checkpoint_id, cycle_id, planned_date, checkpoint_label, status (planned|done)`
+- **test_results**: `user_id, result_id, checkpoint_id, test_name, result, unit, notes, recorded_date`
 
-- **`workout_entries.metrics`** (JSONB) replaces `Value 1 / Unit 1 / Value 2 / Unit 2`. E.g. `{"added_weight_lb": 25, "hang_duration_sec": 10}` for a max hang, `{"top_grade": "V6", "attempts": 4}` for a limit boulder session. Self-describing, extends to new exercise types without a migration, still indexable/queryable via Postgres's JSONB operators.
-- **`block_template_weeks.prescription`** (JSONB) replaces `Session A / Session B / Session C / Fingerboard / Prehab`. Shape: `{"sessions": [{"role": "...", "description": "...", "progression_rule": "..."}, ...], "fingerboard": {...}, "prehab": {...}, "notes": "..."}`. A week might prescribe 2 sessions or 5 — named slots forced an arbitrary max of 3. This shape is also deliberately the one an LLM would naturally emit if asked to generate or adjust a week's plan (see next section).
+## What changed vs. the RDS version
 
-`schedule_weeks` needed no change — a template/week-number reference plus a date range was already generic.
+- `block_template_weeks` folded into `block_templates` (nested list) — it was always read/written with its parent anyway.
+- No foreign keys — DynamoDB doesn't enforce them. Referential integrity (e.g. a `workout_entries.session_id` pointing at a real session) is the application's job now, not the database's. Tested at the repository layer, not via DB constraints.
+- No migrations — table *shape* is whatever Terraform creates (key schema only); *item* shape lives entirely in the Pydantic schemas and repository code, versioned the same as any other code change. There is no `alembic upgrade head` step anymore.
 
 ## Designed for, not built yet: AI-generated/adjusted plans
 
-`block_templates.source` (`hand_authored` | `ai_generated`), `.status` (`active` | `proposed` | `archived`), and `.parent_template_id` (self-FK) exist so a future "AI proposes a plan adjustment based on recent test results/sessions" feature has somewhere to land a draft without another migration. The workflow this anticipates: an AI call proposes a new `block_templates` row (`status = proposed`, `parent_template_id` pointing at what it's adjusting) with its own `block_template_weeks`, the user reviews it on the same kind of Review page used for AI-interpreted sessions, and only an explicit approval flips it to `status = active`. Not scoped or built yet — this is schema groundwork only.
+Same intent as before (`block_templates.source`/`status`/`parent_template_id` exist so a future "AI proposes a plan adjustment" feature has somewhere to land a draft for review) — unaffected by the DynamoDB move, just carried over as item attributes instead of columns.
