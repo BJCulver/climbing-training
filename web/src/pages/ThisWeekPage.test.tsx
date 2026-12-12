@@ -18,8 +18,8 @@ describe('ThisWeekPage', () => {
   it('shows each target with progress, including a range when there is a cap', async () => {
     render(<ThisWeekPage />)
     const targets = await screen.findByRole('list', { name: 'Targets' })
-    expect(within(targets).getByText(/0\/2/)).toBeInTheDocument()
-    expect(within(targets).getByText(/1\/1–2/)).toBeInTheDocument()
+    expect(within(targets).getByText(/0 \/ 2/)).toBeInTheDocument()
+    expect(within(targets).getByText(/1 \/ 1–2/)).toBeInTheDocument()
     expect(within(targets).getByText('(behind)')).toBeInTheDocument()
   })
 
@@ -63,7 +63,7 @@ describe('ThisWeekPage', () => {
     )
     render(<ThisWeekPage />)
     expect(
-      await screen.findByRole('heading', { name: 'Your plan starts 2026-12-14: Maintenance · week 1' }),
+      await screen.findByRole('heading', { name: 'Your plan starts Dec 14: Maintenance · week 1' }),
     ).toBeInTheDocument()
     expect(within(screen.getByRole('list', { name: 'Upcoming targets' })).getByText(/×2/)).toBeInTheDocument()
     expect(screen.getByText('Keep the current routine.')).toBeInTheDocument()

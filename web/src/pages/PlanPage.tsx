@@ -15,7 +15,14 @@ import { AgGridReact } from 'ag-grid-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getAllWeeks, updateTarget, type SessionType } from '../lib/api'
 import { localDate } from '../lib/constants'
-import { PLAN_COLUMNS, buildRows, cellDisplay, parseTarget, type PlanRow } from '../lib/planGrid'
+import {
+  PLAN_COLUMNS,
+  buildRows,
+  cellDisplay,
+  parseTarget,
+  shortBlockName,
+  type PlanRow,
+} from '../lib/planGrid'
 import './PlanPage.css'
 
 // Only what this grid uses — AllCommunityModule roughly triples the bundle.
@@ -49,22 +56,24 @@ export function PlanPage() {
   const columnDefs = useMemo<ColDef<PlanRow>[]>(
     () => [
       {
+        // Compact so session-type columns fit on a phone; full label + dates in the tooltip.
         headerName: 'Week',
-        field: 'label',
         pinned: 'left',
-        width: 230,
-        tooltipValueGetter: (p) => p.data?.dates,
-      },
-      {
-        headerName: 'Shared',
-        width: 90,
-        valueGetter: (p) => (p.data?.sharedWith ? `+${p.data.sharedWith}` : ''),
-        headerTooltip: 'Other weeks using the same template week — editing changes them too',
+        width: 118,
+        valueGetter: (p) =>
+          p.data
+            ? `${shortBlockName(p.data.block)} ${p.data.weekNumber}${p.data.sharedWith ? ' ↻' : ''}`
+            : '',
+        tooltipValueGetter: (p) =>
+          p.data
+            ? `${p.data.label}, ${p.data.dates}` +
+              (p.data.sharedWith ? ` — shares targets with ${p.data.sharedWith} other week(s)` : '')
+            : '',
       },
       ...PLAN_COLUMNS.map<ColDef<PlanRow>>(({ value, label }) => ({
         headerName: label,
         colId: value,
-        width: 120,
+        width: 92,
         editable: true,
         valueGetter: (p) => p.data?.cells[value]?.text ?? '',
         valueFormatter: (p) => cellDisplay(p.data?.cells[value]),
@@ -106,7 +115,8 @@ export function PlanPage() {
     <main>
       <h1>Plan</h1>
       <p className="plan-legend">
-        Targets per week; edit a cell to change it (<code>2</code>, or <code>1-3</code> for a cap).{' '}
+        Tap a cell to edit (<code>2</code>, or <code>1-3</code> for a cap). ↻ = shares targets with
+        another week.{' '}
         <span className="plan-cell-met">done</span>
         <span className="plan-cell-at_risk">behind</span>
         <span className="plan-cell-missed">missed</span>

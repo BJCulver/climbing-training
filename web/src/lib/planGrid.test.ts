@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { WeekPlan } from './api'
 import { sampleWeek } from '../test/msw-handlers'
-import { PLAN_COLUMNS, buildRows, cellDisplay, formatTarget, parseTarget } from './planGrid'
+import {
+  PLAN_COLUMNS,
+  buildRows,
+  cellDisplay,
+  formatTarget,
+  parseTarget,
+  shortBlockName,
+} from './planGrid'
 
 describe('formatTarget / parseTarget', () => {
   it('formats counts and caps', () => {
@@ -87,5 +94,13 @@ describe('cellDisplay', () => {
     expect(cellDisplay({ text: '2', done: null, status: null })).toBe('2')
     expect(cellDisplay({ text: '2', done: 1, status: 'on_track' })).toBe('1 / 2')
     expect(cellDisplay({ text: '', done: 2, status: null })).toBe('2 (unplanned)')
+  })
+})
+
+describe('shortBlockName', () => {
+  it('abbreviates long block names and leaves short ones alone', () => {
+    expect(shortBlockName('Aerobic Base')).toBe('Base')
+    expect(shortBlockName('Power Endurance')).toBe('PE')
+    expect(shortBlockName('Strength')).toBe('Strength')
   })
 })

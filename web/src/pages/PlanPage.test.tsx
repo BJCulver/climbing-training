@@ -40,8 +40,8 @@ describe('PlanPage', () => {
   it('renders one row per week with targets and progress', async () => {
     serveWeeks([startedWeek, deload('2099-01-25')])
     render(<PlanPage />)
-    expect(await screen.findByText('Aerobic Base - Wk2 (Cycle 1)')).toBeInTheDocument()
-    expect(screen.getByText('Deload 2099-01-25')).toBeInTheDocument()
+    expect(await screen.findByText('Base 2')).toBeInTheDocument() // short names fit a phone
+    expect(screen.getByText('Deload 1')).toBeInTheDocument()
     expect(screen.getByText('0 / 2')).toBeInTheDocument() // started week: done / target
     expect(screen.getByText('1 / 1–2')).toBeInTheDocument()
   })
@@ -65,6 +65,8 @@ describe('PlanPage', () => {
     const user = userEvent.setup()
     render(<PlanPage />)
     // Scoped to the grid: the legend above it also contains a literal "2".
+    // Both deload rows share a template week, so both carry the ↻ marker.
+    expect(await screen.findAllByText('Deload 1 ↻')).toHaveLength(2)
     const cells = await within(await screen.findByRole('grid')).findAllByText('2')
     await user.click(cells[0])
     const editor = await screen.findByRole('textbox')

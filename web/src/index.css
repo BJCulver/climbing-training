@@ -1,64 +1,56 @@
+/*
+ * Phone-first design system. Styles semantic elements (forms, sections,
+ * nav) rather than per-component classes, so screens stay consistent
+ * without a component library. Light/dark follow the OS setting.
+ */
+
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --text: #1c2026;
+  --muted: #5f6873;
+  --border: #dde1e6;
+  --accent: #1f7a5c; /* chalk-bag green */
+  --accent-text: #ffffff;
+  --accent-soft: #e2f3ec;
+  --danger: #b3261e;
+  --danger-soft: #fbe3e1;
+  --warn-soft: #fff1c2;
+  --over-soft: #ffd8b0;
+  --ok-soft: #d9f2d9;
+  --radius: 12px;
+  --tap: 44px; /* minimum touch target */
+  --nav-height: 60px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
   color-scheme: light dark;
+  font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+    --bg: #111418;
+    --surface: #1b1f24;
+    --surface-2: #252a31;
+    --text: #e8eaed;
+    --muted: #9aa3ad;
+    --border: #30363e;
+    --accent: #4cc39a;
+    --accent-text: #0b1f17;
+    --accent-soft: #173a2e;
+    --danger: #f2b8b5;
+    --danger-soft: #4a1e1c;
+    --warn-soft: #4a3d12;
+    --over-soft: #4d3218;
+    --ok-soft: #1d3a24;
   }
 }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+* {
   box-sizing: border-box;
 }
 
@@ -66,46 +58,276 @@ body {
   margin: 0;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+#root {
+  max-width: 640px;
+  margin: 0 auto;
+  min-height: 100svh;
+  /* Room for the bottom tab bar and the phone's gesture area. */
+  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + 16px);
 }
+
+/* ---- App chrome ---- */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px 8px;
+}
+
+.app-header strong {
+  font-size: 1.05rem;
+}
+
+.app-header button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+
+nav[aria-label='Sections'] {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  height: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+nav[aria-label='Sections'] button {
+  flex: 1;
+  max-width: 128px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+nav[aria-label='Sections'] button[aria-current='true'] {
+  color: var(--accent);
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+
+main {
+  padding: 4px 16px 16px;
+}
+
+/* ---- Typography ---- */
 
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.25;
+  margin: 12px 0 8px;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 20px 0 8px;
+}
+
+h3 {
+  font-size: 1rem;
+  margin: 16px 0 8px;
+}
+
+p {
+  margin: 8px 0;
 }
 
 code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  background: var(--surface-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* ---- Cards ---- */
+
+main > section,
+main > form,
+main > article,
+article {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 16px 16px;
+  margin: 12px 0;
+}
+
+blockquote {
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: 8px;
+  font-style: italic;
+}
+
+/* ---- Forms ---- */
+
+label {
+  display: block;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+input:not([type='checkbox']),
+select,
+textarea {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+  margin-top: 4px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* "Also did" checkboxes as tappable chips */
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 12px 0 0;
+}
+
+legend {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+fieldset label:has(input[type='checkbox']) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 6px 0 0;
+  padding: 6px 12px;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+fieldset label:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* A measurement fieldset inside the Review card */
+article fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 12px 12px;
+}
+
+/* ---- Buttons ---- */
+
+button {
+  min-height: var(--tap);
+  padding: 0 16px;
+  margin-top: 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+button[type='submit'],
+.primary {
+  width: 100%;
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- Feedback ---- */
+
+[role='alert'] {
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+[role='status'] {
+  color: var(--muted);
+}
+
+/* ---- Lists (targets, sessions, results) ---- */
+
+main ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+main li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+main li:last-child {
+  border-bottom: 0;
+}
+
+main li > div {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Target progress rows on This week */
+li[data-status] {
+  padding-left: 12px;
+  border-left: 4px solid var(--border);
+  margin-bottom: 6px;
+  border-radius: 4px;
+}
+li[data-status='met'] { border-left-color: #3a9a5b; }
+li[data-status='at_risk'] { border-left-color: #d4a017; background: var(--warn-soft); }
+li[data-status='missed'] { border-left-color: var(--danger); background: var(--danger-soft); }
+li[data-status='over'] { border-left-color: #d9731a; background: var(--over-soft); }
+
+ul[aria-label='Deviations'] li {
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--warn-soft);
 }

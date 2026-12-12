@@ -7,7 +7,7 @@ import {
   type WeekPlan,
   type WeekStatus,
 } from '../lib/api'
-import { localDate, sessionTypeLabel } from '../lib/constants'
+import { formatDay, formatRange, localDate, sessionTypeLabel } from '../lib/constants'
 
 const TARGET_STATUS_TEXT: Record<TargetStatus, string> = {
   met: 'done',
@@ -29,7 +29,7 @@ function TargetRow({ t }: { t: WeekPlan['adherence']['targets'][number] }) {
   const goal = t.max_count != null && t.max_count !== t.target ? `${t.target}–${t.max_count}` : `${t.target}`
   return (
     <li data-status={t.status}>
-      <strong>{t.label}</strong> {t.done}/{goal} <em>({TARGET_STATUS_TEXT[t.status]})</em>
+      <strong>{sessionTypeLabel(t.session_type)}</strong> {t.done} / {goal} <em>({TARGET_STATUS_TEXT[t.status]})</em>
       {t.description && <div>{t.description}</div>}
     </li>
   )
@@ -61,7 +61,7 @@ export function ThisWeekPage() {
         upcoming ? (
           <section aria-label="Upcoming">
             <h1>
-              Your plan starts {upcoming.week.week_start_date}: {upcoming.block_name} · week{' '}
+              Your plan starts {formatDay(upcoming.week.week_start_date)}: {upcoming.block_name} · week{' '}
               {upcoming.week.week_number}
             </h1>
             <h2>That week's targets</h2>
@@ -83,7 +83,7 @@ export function ThisWeekPage() {
         <section aria-label="This week">
           <h1>{week.block_name} · week {week.week.week_number}</h1>
           <p>
-            {week.week.week_start_date} – {week.week.week_end_date} ·{' '}
+            {formatRange(week.week.week_start_date, week.week.week_end_date)} ·{' '}
             {week.adherence.days_left} day{week.adherence.days_left === 1 ? '' : 's'} left ·{' '}
             <strong>{WEEK_STATUS_TEXT[week.adherence.status]}</strong>
           </p>

@@ -99,3 +99,18 @@ export function localDate(d: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
+
+/** "2027-01-04" -> "Jan 4" (parsed as a local date — `new Date(iso)` would be UTC). */
+export function formatDay(iso: string, { withMonth = true } = {}): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString(
+    'en-US',
+    withMonth ? { month: 'short', day: 'numeric' } : { day: 'numeric' },
+  )
+}
+
+/** "2027-01-04", "2027-01-10" -> "Jan 4 – 10" (or "Dec 28 – Jan 3" across months). */
+export function formatRange(start: string, end: string): string {
+  const sameMonth = start.slice(0, 7) === end.slice(0, 7)
+  return `${formatDay(start)} – ${formatDay(end, { withMonth: !sameMonth })}`
+}

@@ -135,7 +135,7 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
           </button>
 
           <div>
-            <button type="button" onClick={confirm}>
+            <button type="button" className="primary" onClick={confirm}>
               Confirm
             </button>
           </div>

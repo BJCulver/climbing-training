@@ -51,7 +51,7 @@ export default function App({ config: configProp }: { config?: AuthConfig }) {
       <main>
         <h1>Climbing Training</h1>
         {auth.error && <p role="alert">Sign-in failed: {auth.error}</p>}
-        <button type="button" onClick={() => login(config)}>
+        <button type="button" className="primary" onClick={() => login(config)}>
           Sign in
         </button>
       </main>
@@ -81,7 +81,7 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
   useEffect(refreshDraftCount, [])
 
   const tabs: [Tab, string][] = [
-    ['week', 'This week'],
+    ['week', 'Week'],
     ['plan', 'Plan'],
     ['log', 'Log'],
     ['review', draftCount ? `Review (${draftCount})` : 'Review'],
@@ -90,15 +90,18 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
 
   return (
     <>
+      <header className="app-header">
+        <strong>Climbing Training</strong>
+        <button type="button" onClick={onSignOut}>
+          Sign out
+        </button>
+      </header>
       <nav aria-label="Sections">
         {tabs.map(([key, label]) => (
           <button key={key} type="button" aria-current={tab === key} onClick={() => setTab(key)}>
             {label}
           </button>
         ))}
-        <button type="button" onClick={onSignOut}>
-          Sign out
-        </button>
       </nav>
       {tab === 'week' && <ThisWeekPage />}
       {tab === 'plan' && (

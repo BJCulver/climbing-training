@@ -9,6 +9,19 @@ import { SESSION_TYPES } from './constants'
 /** Rest/other are never planned, so they get no column. */
 export const PLAN_COLUMNS = SESSION_TYPES.filter((t) => t.value !== 'rest' && t.value !== 'other')
 
+const SHORT_BLOCK_NAMES: Record<string, string> = {
+  'Aerobic Base': 'Base',
+  'Power Endurance': 'PE',
+  'Taper/Road': 'Taper',
+  'Trip/Rest': 'Trip',
+  Maintenance: 'Maint.',
+}
+
+/** Block names short enough for the grid's pinned column on a phone. */
+export function shortBlockName(name: string): string {
+  return SHORT_BLOCK_NAMES[name] ?? name
+}
+
 export interface TargetValue {
   count: number
   max_count: number | null

@@ -86,3 +86,12 @@ describe('localDate', () => {
     expect(localDate(new Date(2027, 0, 6, 23, 30))).toBe('2027-01-06')
   })
 })
+
+describe('date formatting', () => {
+  it('formats ranges within and across months, in local time', async () => {
+    const { formatDay, formatRange } = await import('./constants')
+    expect(formatRange('2027-01-04', '2027-01-10')).toBe('Jan 4 – 10')
+    expect(formatRange('2026-12-28', '2027-01-03')).toBe('Dec 28 – Jan 3')
+    expect(formatDay('2026-12-14')).toBe('Dec 14')
+  })
+})
