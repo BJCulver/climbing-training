@@ -4,9 +4,12 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    // In the Android app the files ship inside the APK, so a service worker
+    // adds nothing but a way to serve stale code after an update.
+    mode !== 'capacitor' &&
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
@@ -54,4 +57,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
