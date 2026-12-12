@@ -38,8 +38,8 @@ resource "aws_apigatewayv2_api" "this" {
   name          = "${var.name_prefix}-api"
   protocol_type = "HTTP"
 
-  # With this set, API Gateway answers CORS preflights itself — they never
-  # reach the JWT-authorized route (browsers don't send tokens on OPTIONS).
+  # API Gateway answers preflights from this — see the routes below for
+  # why there's deliberately no ANY/OPTIONS route.
   cors_configuration {
     allow_origins = var.cors_allowed_origins
     allow_methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
@@ -73,9 +73,14 @@ resource "aws_apigatewayv2_authorizer" "cognito" {
   }
 }
 
+# Explicit methods, not "ANY": an ANY route also matches OPTIONS, so the
+# JWT authorizer would 401 every CORS preflight (browsers never send a
+# token on OPTIONS). With no OPTIONS route, API Gateway answers preflights
+# itself from cors_configuration.
 resource "aws_apigatewayv2_route" "proxy" {
+  for_each  = toset(["GET", "POST", "PUT", "PATCH", "DELETE"])
   api_id    = aws_apigatewayv2_api.this.id
-  route_key = "ANY /{proxy+}"
+  route_key = "${each.key} /{proxy+}"
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 
   authorization_type = "JWT"
