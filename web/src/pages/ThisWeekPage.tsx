@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
-import { getPlanHistory, getWeekPlan, type TargetStatus, type WeekPlan, type WeekStatus } from '../lib/api'
-import { localDate } from '../lib/constants'
+import {
+  getPlanHistory,
+  getUpcomingWeek,
+  getWeekPlan,
+  type TargetStatus,
+  type WeekPlan,
+  type WeekStatus,
+} from '../lib/api'
+import { localDate, sessionTypeLabel } from '../lib/constants'
 
 const TARGET_STATUS_TEXT: Record<TargetStatus, string> = {
   met: 'done',
@@ -31,14 +38,16 @@ function TargetRow({ t }: { t: WeekPlan['adherence']['targets'][number] }) {
 export function ThisWeekPage() {
   const [week, setWeek] = useState<WeekPlan | null | undefined>(undefined)
   const [history, setHistory] = useState<WeekPlan[]>([])
+  const [upcoming, setUpcoming] = useState<WeekPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const today = localDate()
     Promise.all([getWeekPlan(today), getPlanHistory(today)])
-      .then(([current, past]) => {
+      .then(async ([current, past]) => {
         setWeek(current)
         setHistory(past.filter((w) => w.week.week_start_date !== current?.week.week_start_date))
+        if (current === null) setUpcoming(await getUpcomingWeek(today))
       })
       .catch((e: Error) => setError(e.message))
   }, [])
@@ -49,7 +58,27 @@ export function ThisWeekPage() {
   return (
     <main>
       {week === null ? (
-        <p>No plan scheduled for this week.</p>
+        upcoming ? (
+          <section aria-label="Upcoming">
+            <h1>
+              Your plan starts {upcoming.week.week_start_date}: {upcoming.block_name} · week{' '}
+              {upcoming.week.week_number}
+            </h1>
+            <h2>That week's targets</h2>
+            <ul aria-label="Upcoming targets">
+              {upcoming.prescription.targets.map((t) => (
+                <li key={t.session_type}>
+                  <strong>{sessionTypeLabel(t.session_type)}</strong> ×{t.count}
+                  {t.max_count != null && t.max_count !== t.count && ` (max ${t.max_count})`}
+                  {t.description && <div>{t.description}</div>}
+                </li>
+              ))}
+            </ul>
+            {upcoming.prescription.notes && <p>{upcoming.prescription.notes}</p>}
+          </section>
+        ) : (
+          <p>No plan scheduled for this week.</p>
+        )
       ) : (
         <section aria-label="This week">
           <h1>{week.block_name} · week {week.week.week_number}</h1>

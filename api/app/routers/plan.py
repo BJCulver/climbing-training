@@ -80,6 +80,17 @@ def get_week(
     return _week_plan(user.user_id, week, sessions, today, {})
 
 
+@router.get("/upcoming", response_model=WeekPlan | None)
+def get_upcoming(
+    user: User = Depends(current_user), today: date = Depends(get_today)
+) -> WeekPlan | None:
+    """The next week that hasn't started — what to show when today falls outside the plan."""
+    upcoming = [w for w in schedule_repo.list_weeks(user.user_id) if w.week_start_date > today]
+    if not upcoming:
+        return None
+    return _week_plan(user.user_id, upcoming[0], [], today, {})
+
+
 @router.get("/history", response_model=list[WeekPlan])
 def get_history(
     user: User = Depends(current_user), today: date = Depends(get_today)

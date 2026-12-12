@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { API_BASE_URL } from '../lib/api'
+import { sampleWeek } from '../test/msw-handlers'
 import { server } from '../test/msw-server'
 import { ThisWeekPage } from './ThisWeekPage'
 
@@ -41,6 +42,31 @@ describe('ThisWeekPage', () => {
     render(<ThisWeekPage />)
     expect(await screen.findByText(/no plan scheduled/i)).toBeInTheDocument()
     expect(todayParam).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('before the plan starts, shows when it starts and that week’s targets', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/plan/week`, () => HttpResponse.json(null)),
+      http.get(`${API_BASE_URL}/plan/history`, () => HttpResponse.json([])),
+      http.get(`${API_BASE_URL}/plan/upcoming`, () =>
+        HttpResponse.json({
+          ...sampleWeek,
+          block_name: 'Maintenance',
+          week: { ...sampleWeek.week, week_start_date: '2026-12-14', week_number: 1 },
+          prescription: {
+            targets: [{ session_type: 'prehab', count: 2, max_count: null, description: 'wrist + shoulder' }],
+            progression_rule: '',
+            notes: 'Keep the current routine.',
+          },
+        }),
+      ),
+    )
+    render(<ThisWeekPage />)
+    expect(
+      await screen.findByRole('heading', { name: 'Your plan starts 2026-12-14: Maintenance · week 1' }),
+    ).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Upcoming targets' })).getByText(/×2/)).toBeInTheDocument()
+    expect(screen.getByText('Keep the current routine.')).toBeInTheDocument()
   })
 
   it('shows an error if the plan fails to load', async () => {

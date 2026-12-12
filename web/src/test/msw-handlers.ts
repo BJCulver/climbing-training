@@ -110,6 +110,7 @@ export const handlers = [
     return HttpResponse.json({ entry_id: 'e-new', session_id: null, ...body }, { status: 201 })
   }),
   http.get(`${API_BASE_URL}/plan/week`, () => HttpResponse.json(sampleWeek)),
+  http.get(`${API_BASE_URL}/plan/upcoming`, () => HttpResponse.json(null)),
   http.get(`${API_BASE_URL}/plan/history`, () => HttpResponse.json([sampleWeek, pastWeek])),
   http.get(`${API_BASE_URL}/benchmarks/checkpoints`, () =>
     HttpResponse.json([

@@ -104,3 +104,19 @@ def test_week_with_a_deleted_template(auth_client, sample_user):
     )
     body = auth_client.get("/plan/week", params={"today": "2027-06-08"}).json()
     assert body["block_name"] == "(missing template)"
+
+
+def test_upcoming_returns_the_next_week_before_the_plan_starts(auth_client, seeded):
+    body = auth_client.get("/plan/upcoming", params={"today": "2026-12-12"}).json()
+    assert body["week"]["label"] == "Maintenance (pre-trip) - Cycle 1"
+    assert body["week"]["week_start_date"] == "2026-12-14"
+    assert [t["session_type"] for t in body["prescription"]["targets"]] == ["prehab"]
+
+
+def test_upcoming_skips_weeks_already_started(auth_client, seeded):
+    body = auth_client.get("/plan/upcoming", params={"today": "2026-12-15"}).json()
+    assert body["week"]["label"] == "Trip / Rest - Cycle 1"
+
+
+def test_upcoming_is_null_after_the_last_week(auth_client, seeded):
+    assert auth_client.get("/plan/upcoming", params={"today": "2030-01-01"}).json() is None

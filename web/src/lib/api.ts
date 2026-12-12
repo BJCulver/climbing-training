@@ -204,6 +204,9 @@ export const createWorkoutEntry = (body: WorkoutEntryInput & { date: string }) =
 
 export const getWeekPlan = (today: string) => request<WeekPlan | null>(`/plan/week?today=${today}`)
 
+export const getUpcomingWeek = (today: string) =>
+  request<WeekPlan | null>(`/plan/upcoming?today=${today}`)
+
 export const getPlanHistory = (today: string) =>
   request<WeekPlan[]>(`/plan/history?today=${today}`)
 
