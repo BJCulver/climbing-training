@@ -12,7 +12,7 @@ terraform {
     }
   }
 
-  # Partial configuration — bucket/key/region/dynamodb_table are supplied
+  # Partial configuration — bucket/key/region/use_lockfile are supplied
   # at `terraform init` time via -backend-config=backend.hcl (see
   # backend.hcl.example), not hardcoded here, since they depend on
   # infra/bootstrap's output and shouldn't be duplicated in two places.

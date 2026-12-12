@@ -1,9 +1,10 @@
-# One-time setup: creates the S3 bucket + DynamoDB table that the main
-# Terraform config (infra/envs/*) uses as its remote state backend.
+# One-time setup: creates the S3 bucket the main Terraform config
+# (infra/envs/*) uses as its remote state backend. Locking is native to
+# the S3 backend (use_lockfile), so no DynamoDB lock table is needed.
 #
 # This itself uses local state (chicken-and-egg: you need *some* state
 # store before you can create the real one). Run once per AWS account,
-# then never touch it again unless rotating the bucket/table names.
+# then never touch it again unless rotating the bucket name.
 
 terraform {
   required_version = ">= 1.6"
@@ -49,19 +50,4 @@ resource "aws_s3_bucket_public_access_block" "tf_state" {
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
-}
-
-resource "aws_dynamodb_table" "tf_lock" {
-  name         = var.lock_table_name
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "LockID"
-
-  attribute {
-    name = "LockID"
-    type = "S"
-  }
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }

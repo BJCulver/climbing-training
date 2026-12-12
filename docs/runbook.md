@@ -1,11 +1,11 @@
 # Runbook
 
-Nothing is deployed yet. This fills in as each piece comes online; it's written now so the shape exists before it's needed.
+The dev stack is deployed in account 746866293080 (us-east-1); CloudFront is off until AWS verifies the account (`enable_cdn` in tfvars). Sections still marked TODO cover pieces not live yet.
 
 ## One-time setup (local machine)
 
 1. `aws configure` or `aws configure sso` — AWS credentials for Terraform. Never commit these; they live in `~/.aws/`, not in this repo.
-2. `cd infra/bootstrap && terraform init && terraform apply` — creates the S3 bucket + DynamoDB lock table that the main Terraform config uses as its remote state backend. One-time, run once per AWS account.
+2. `cd infra/bootstrap && terraform init && terraform apply` — creates the S3 bucket the main Terraform config uses as its remote state backend (locking is native to S3 via `use_lockfile`). One-time, run once per AWS account.
 
 ## Deploying infra
 
