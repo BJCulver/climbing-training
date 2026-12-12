@@ -1,0 +1,45 @@
+variable "region" {
+  type    = string
+  default = "us-east-1"
+}
+
+variable "name_prefix" {
+  type    = string
+  default = "climbing-dev"
+}
+
+variable "bucket_suffix" {
+  description = "Extra suffix for globally-unique S3 bucket names — e.g. your AWS account ID. No default on purpose: pick something you know is yours."
+  type        = string
+}
+
+variable "cognito_hosted_ui_domain_prefix" {
+  description = "Globally-unique Cognito Hosted UI domain prefix, e.g. \"climbing-app-dev-<yourname>\"."
+  type        = string
+}
+
+variable "callback_urls" {
+  type    = list(string)
+  default = ["http://localhost:5173/callback"]
+}
+
+variable "logout_urls" {
+  type    = list(string)
+  default = ["http://localhost:5173/"]
+}
+
+variable "cors_allowed_origins" {
+  description = "Origins allowed to presigned-PUT audio uploads."
+  type        = list(string)
+  default     = ["http://localhost:5173"]
+}
+
+variable "bedrock_model_id" {
+  description = "Bedrock model ID for the extraction call. Pick a current Claude model available in your region/account — check `aws bedrock list-foundation-models` once credentials exist, don't assume a specific ID here."
+  type        = string
+}
+
+variable "bedrock_model_arn" {
+  description = "ARN/ARN-pattern to scope the extract Lambda's bedrock:InvokeModel permission to — usually arn:aws:bedrock:<region>::foundation-model/<model-id>."
+  type        = string
+}

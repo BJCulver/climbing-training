@@ -1,0 +1,88 @@
+# The main API: FastAPI (wrapped by Mangum) on Lambda, behind an API
+# Gateway HTTP API with a JWT authorizer validating Cognito tokens.
+#
+# Phase 0: zips whatever is in var.source_dir as the whole deployment
+# package — simplest thing that works. Revisit packaging (layers for
+# dependencies, etc.) once the function actually gets large/slow to
+# package this way.
+
+data "archive_file" "lambda_package" {
+  type        = "zip"
+  source_dir  = var.source_dir
+  output_path = "${path.module}/.build/api-lambda.zip"
+  excludes    = ["tests", "__pycache__", ".venv"]
+}
+
+resource "aws_lambda_function" "api" {
+  function_name = "${var.name_prefix}-api"
+  role          = aws_iam_role.lambda_exec.arn
+
+  filename         = data.archive_file.lambda_package.output_path
+  source_code_hash = data.archive_file.lambda_package.output_base64sha256
+
+  handler = "app.main.handler"
+  runtime = "python3.12"
+  timeout = var.lambda_timeout_seconds
+  memory_size = var.lambda_memory_mb
+
+  vpc_config {
+    subnet_ids         = var.private_subnet_ids
+    security_group_ids = [var.lambda_security_group_id]
+  }
+
+  environment {
+    variables = {
+      DB_SECRET_ARN = var.db_secret_arn
+      DB_ENDPOINT   = var.db_endpoint
+      DB_NAME       = var.db_name
+      AUDIO_BUCKET  = var.audio_bucket_name
+    }
+  }
+}
+
+resource "aws_apigatewayv2_api" "this" {
+  name          = "${var.name_prefix}-api"
+  protocol_type = "HTTP"
+}
+
+resource "aws_apigatewayv2_stage" "default" {
+  api_id      = aws_apigatewayv2_api.this.id
+  name        = "$default"
+  auto_deploy = true
+}
+
+resource "aws_apigatewayv2_integration" "lambda" {
+  api_id                 = aws_apigatewayv2_api.this.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.api.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_authorizer" "cognito" {
+  api_id           = aws_apigatewayv2_api.this.id
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+  name             = "${var.name_prefix}-cognito-jwt"
+
+  jwt_configuration {
+    audience = [var.cognito_client_id]
+    issuer   = "https://cognito-idp.${var.region}.amazonaws.com/${var.cognito_user_pool_id}"
+  }
+}
+
+resource "aws_apigatewayv2_route" "proxy" {
+  api_id    = aws_apigatewayv2_api.this.id
+  route_key = "ANY /{proxy+}"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+
+  authorization_type = "JWT"
+  authorizer_id       = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "apigw" {
+  statement_id  = "AllowAPIGatewayInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.this.execution_arn}/*/*"
+}

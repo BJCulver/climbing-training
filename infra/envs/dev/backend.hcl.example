@@ -1,0 +1,9 @@
+# Copy to backend.hcl (gitignored — it's environment-specific, not secret,
+# but there's no reason to commit it either) and fill in with the values
+# infra/bootstrap output. Then: terraform init -backend-config=backend.hcl
+
+bucket         = "REPLACE-with-bootstrap-output.state_bucket_name"
+key            = "climbing-app/dev/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "REPLACE-with-bootstrap-output.lock_table_name"
+encrypt        = true

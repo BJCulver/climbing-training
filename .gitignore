@@ -16,6 +16,9 @@ coverage/
 
 # Terraform
 **/.terraform/
+backend.hcl
+terraform.tfvars
+infra/modules/*/.build/
 *.tfstate
 *.tfstate.*
 *.tfplan
