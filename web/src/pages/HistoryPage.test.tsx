@@ -50,10 +50,13 @@ describe('HistoryPage', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: 'Effort' }))
     expect(screen.getByRole('grid')).toHaveAttribute('data-metric', 'effort')
-    expect(segment(/Limit boulder/)).toHaveAttribute('data-level', '8') // effort 8
-    expect(segment(/Prehab, /)).toHaveAttribute('data-level', '2') // effort 2
-    expect(segment(/ARC/)).toHaveAttribute('data-level', '3') // effort 3
+    expect(segment(/Limit boulder/)).toHaveAttribute('data-level', '2') // effort 8 -> near green
+    expect(segment(/Prehab, /)).toHaveAttribute('data-level', '8') // effort 2 -> near red
+    expect(segment(/ARC/)).toHaveAttribute('data-level', '7') // effort 3
     expect(screen.getByRole('heading', { name: 'Effort' })).toBeInTheDocument() // legend follows
+    const scale = screen.getByRole('list', { name: 'effort 0 to 10' })
+    expect(within(scale).getByText('10')).toHaveAttribute('data-level', '0') // legend flips too
+    expect(within(scale).getByText('0')).toHaveAttribute('data-level', '10')
   })
 
   it('tapping a session shows its details; tapping again hides them', async () => {

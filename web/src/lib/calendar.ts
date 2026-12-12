@@ -22,13 +22,15 @@ export function sessionAbbr(s: Pick<Session, 'session_type' | 'extra_types'>): s
 export type ColorMetric = 'pain' | 'effort'
 
 /**
- * Color level for a pain or effort value: one level per point on the 0–10
- * scale (green = 0 … red = 10), or null when the session has no value for
- * that metric. Out-of-range or fractional values are rounded and clamped.
+ * Color level (0 = green … 10 = red) for a pain or effort value, or null
+ * when the session has no value for that metric. Pain reads high = red;
+ * effort is flipped, so a hard session (10) is green and 0 is red.
+ * Out-of-range or fractional values are rounded and clamped.
  */
-export function colorLevel(value: number | null | undefined): number | null {
+export function colorLevel(value: number | null | undefined, metric: ColorMetric): number | null {
   if (value === null || value === undefined) return null
-  return Math.min(10, Math.max(0, Math.round(value)))
+  const v = Math.min(10, Math.max(0, Math.round(value)))
+  return metric === 'effort' ? 10 - v : v
 }
 
 export const LEVELS = Array.from({ length: 11 }, (_, i) => i)

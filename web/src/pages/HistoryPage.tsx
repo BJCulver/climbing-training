@@ -87,7 +87,7 @@ export function HistoryPage() {
                   data-future={day.date > today || undefined}
                 >
                   {day.sessions.map((s) => {
-                    const level = colorLevel(s[metric])
+                    const level = colorLevel(s[metric], metric)
                     return (
                       <button
                         key={s.session_id}
@@ -121,9 +121,9 @@ export function HistoryPage() {
       <section className="cal-legend" data-metric={metric}>
         <h2>{metric === 'pain' ? 'Pain' : 'Effort'}</h2>
         <ol className="cal-scale" aria-label={`${metric} 0 to 10`}>
-          {LEVELS.map((level) => (
-            <li key={level} className="cal-swatch" data-level={level}>
-              {level}
+          {LEVELS.map((value) => (
+            <li key={value} className="cal-swatch" data-level={colorLevel(value, metric)}>
+              {value}
             </li>
           ))}
         </ol>
