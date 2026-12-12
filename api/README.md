@@ -60,7 +60,7 @@ tests/
 
 ## Auth
 
-`app/auth.py`'s `current_user` dependency identifies the caller from the Cognito claims API Gateway has already verified (exposed by Mangum as `request.scope[\"aws.event\"]`), and provisions a `users` item on first use. Locally, `DEV_AUTH_USER_SUB` stands in — ignored whenever an API Gateway event is present. No route takes a user id from the client.
+`app/auth.py`'s `current_user` dependency identifies the caller from the Cognito claims API Gateway has already verified (exposed by Mangum as `request.scope["aws.event"]`), and provisions a `users` item on first use. Locally, `DEV_AUTH_USER_SUB` stands in — ignored whenever an API Gateway event is present. No route takes a user id from the client.
 
 ## Known gaps
 
