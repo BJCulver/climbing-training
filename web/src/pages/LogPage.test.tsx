@@ -1,0 +1,79 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { installMediaMocks } from '../test/media-mocks'
+import { server } from '../test/msw-server'
+import { LogPage } from './LogPage'
+
+beforeEach(() => {
+  installMediaMocks()
+})
+
+describe('LogPage', () => {
+  it('lists existing sessions on load', async () => {
+    render(<LogPage />)
+    expect(await screen.findByText(/2027-01-06/)).toBeInTheDocument()
+  })
+
+  it('submits the form with every field filled and resets afterward', async () => {
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+
+    await user.selectOptions(screen.getByLabelText(/session type/i), 'limit_boulder')
+    await user.type(screen.getByLabelText(/duration/i), '45')
+    await user.type(screen.getByLabelText(/effort/i), '8')
+    await user.type(screen.getByLabelText(/pain/i), '1')
+    await user.type(screen.getByLabelText(/notes/i), 'felt strong')
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+
+    // The form resets duration/effort/pain/notes after a successful submit
+    // (date and session type intentionally carry over to the next entry).
+    await waitFor(() => expect(screen.getByLabelText(/notes/i)).toHaveValue(''))
+    expect(screen.getByLabelText(/duration/i)).toHaveValue(null)
+    expect(screen.getByLabelText(/effort/i)).toHaveValue(null)
+    expect(screen.getByLabelText(/pain/i)).toHaveValue(null)
+  })
+
+  it('changing the date field updates its value', async () => {
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+
+    const dateInput = screen.getByLabelText(/^date$/i)
+    await user.clear(dateInput)
+    await user.type(dateInput, '2027-02-01')
+    expect(dateInput).toHaveValue('2027-02-01')
+  })
+
+  it('records a voice note and shows the uploaded status', async () => {
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+
+    const recordButton = screen.getByRole('button', { name: /record a voice note/i })
+    await user.click(recordButton)
+    expect(await screen.findByRole('button', { name: /stop recording/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /stop recording/i }))
+    expect(await screen.findByText(/uploaded/i)).toBeInTheDocument()
+  })
+
+  it('shows an error if the audio upload fails', async () => {
+    server.use(
+      http.post('http://localhost:8000/uploads/presign', () =>
+        HttpResponse.json({}, { status: 500 }),
+      ),
+    )
+
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+
+    await user.click(screen.getByRole('button', { name: /record a voice note/i }))
+    await user.click(await screen.findByRole('button', { name: /stop recording/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/upload failed/i)
+  })
+})

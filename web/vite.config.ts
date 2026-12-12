@@ -1,0 +1,51 @@
+/// <reference types="vitest/config" />
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      manifest: {
+        name: 'Climbing Training',
+        short_name: 'Climbing',
+        description: 'Self-coached climbing training log and plan',
+        theme_color: '#1a1a1a',
+        icons: [
+          {
+            src: 'icons.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+          },
+        ],
+      },
+      workbox: {
+        // SPA routing (client-side router) + the Review page's AI
+        // drafts need fresh data, not a stale cached response.
+        navigateFallbackDenylist: [/^\/api\//],
+      },
+    }),
+  ],
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: ['./src/test/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      // Providing `include` itself is what makes every matching file
+      // count even if no test happens to import it (the old `all`
+      // option was folded into this behavior).
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/test/**', 'src/main.tsx', 'src/vite-env.d.ts'],
+      thresholds: {
+        lines: 85,
+        statements: 85,
+        functions: 85,
+        branches: 75,
+      },
+    },
+  },
+})
