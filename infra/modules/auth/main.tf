@@ -8,10 +8,10 @@ resource "aws_cognito_user_pool" "this" {
 
   password_policy {
     minimum_length    = 12
-    require_lowercase  = true
-    require_uppercase  = true
-    require_numbers    = true
-    require_symbols    = false
+    require_lowercase = true
+    require_uppercase = true
+    require_numbers   = true
+    require_symbols   = false
   }
 
   username_attributes = ["email"]
@@ -31,9 +31,9 @@ resource "aws_cognito_user_pool_client" "pwa" {
   generate_secret = false # public client (SPA/PWA) — PKCE instead of a client secret
 
   allowed_oauth_flows_user_pool_client = true
-  allowed_oauth_flows                   = ["code"]
-  allowed_oauth_scopes                  = ["openid", "email", "profile"]
-  supported_identity_providers          = ["COGNITO"]
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["openid", "email", "profile"]
+  supported_identity_providers         = ["COGNITO"]
 
   callback_urls = var.callback_urls
   logout_urls   = var.logout_urls

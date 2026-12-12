@@ -30,15 +30,15 @@ resource "aws_iam_role_policy" "start_transcribe_permissions" {
         Resource = var.db_secret_arn
       },
       {
-        Sid    = "ReadUploadedAudio"
-        Effect = "Allow"
-        Action = "s3:GetObject"
+        Sid      = "ReadUploadedAudio"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
         Resource = "${var.audio_bucket_arn}/*"
       },
       {
-        Sid    = "WriteTranscribeOutput"
-        Effect = "Allow"
-        Action = "s3:PutObject"
+        Sid      = "WriteTranscribeOutput"
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
         Resource = "${var.audio_bucket_arn}/transcripts/*"
       },
       {
@@ -83,9 +83,9 @@ resource "aws_iam_role_policy" "extract_permissions" {
         Resource = var.db_secret_arn
       },
       {
-        Sid    = "ReadTranscribeOutput"
-        Effect = "Allow"
-        Action = "s3:GetObject"
+        Sid      = "ReadTranscribeOutput"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
         Resource = "${var.audio_bucket_arn}/transcripts/*"
       },
       {

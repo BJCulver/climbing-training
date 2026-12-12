@@ -31,7 +31,7 @@ resource "aws_s3_bucket_cors_configuration" "audio" {
     allowed_methods = ["PUT"]
     allowed_origins = var.allowed_origins
     allowed_headers = ["*"]
-    max_age_seconds  = 3000
+    max_age_seconds = 3000
   }
 }
 

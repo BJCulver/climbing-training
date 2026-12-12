@@ -6,8 +6,8 @@
 resource "aws_cloudfront_origin_access_control" "frontend" {
   name                              = "${var.name_prefix}-frontend-oac"
   origin_access_control_origin_type = "s3"
-  signing_behavior                   = "always"
-  signing_protocol                   = "sigv4"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
 }
 
 resource "aws_cloudfront_distribution" "frontend" {
@@ -23,9 +23,9 @@ resource "aws_cloudfront_distribution" "frontend" {
 
   default_cache_behavior {
     allowed_methods        = ["GET", "HEAD"]
-    cached_methods          = ["GET", "HEAD"]
-    target_origin_id        = "frontend-s3"
-    viewer_protocol_policy   = "redirect-to-https"
+    cached_methods         = ["GET", "HEAD"]
+    target_origin_id       = "frontend-s3"
+    viewer_protocol_policy = "redirect-to-https"
 
     forwarded_values {
       query_string = false

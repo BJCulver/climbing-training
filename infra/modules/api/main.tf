@@ -1,10 +1,11 @@
 # The main API: FastAPI (wrapped by Mangum) on Lambda, behind an API
 # Gateway HTTP API with a JWT authorizer validating Cognito tokens.
 #
-# Phase 0: zips whatever is in var.source_dir as the whole deployment
-# package — simplest thing that works. Revisit packaging (layers for
-# dependencies, etc.) once the function actually gets large/slow to
-# package this way.
+# Zips whatever is in var.source_dir as the whole deployment package.
+# source_dir is expected to be a *built* directory (app code + its
+# pip dependencies installed alongside it, not the raw api/ source) —
+# see api/build.sh. Revisit packaging (a Lambda layer for dependencies,
+# so each function's own zip stays small) once this gets unwieldy.
 
 data "archive_file" "lambda_package" {
   type        = "zip"
@@ -20,9 +21,9 @@ resource "aws_lambda_function" "api" {
   filename         = data.archive_file.lambda_package.output_path
   source_code_hash = data.archive_file.lambda_package.output_base64sha256
 
-  handler = "app.main.handler"
-  runtime = "python3.12"
-  timeout = var.lambda_timeout_seconds
+  handler     = "app.main.handler"
+  runtime     = "python3.12"
+  timeout     = var.lambda_timeout_seconds
   memory_size = var.lambda_memory_mb
 
   vpc_config {
@@ -76,7 +77,7 @@ resource "aws_apigatewayv2_route" "proxy" {
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 
   authorization_type = "JWT"
-  authorizer_id       = aws_apigatewayv2_authorizer.cognito.id
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 resource "aws_lambda_permission" "apigw" {

@@ -16,9 +16,9 @@ resource "aws_db_instance" "this" {
   engine_version = var.engine_version
   instance_class = var.instance_class
 
-  allocated_storage     = var.allocated_storage_gb
-  storage_type           = "gp3"
-  storage_encrypted      = true
+  allocated_storage = var.allocated_storage_gb
+  storage_type      = "gp3"
+  storage_encrypted = true
 
   db_name  = var.database_name
   username = var.master_username
@@ -27,8 +27,8 @@ resource "aws_db_instance" "this" {
 
   db_subnet_group_name   = aws_db_subnet_group.this.name
   vpc_security_group_ids = [var.rds_security_group_id]
-  publicly_accessible     = false
-  multi_az                = false
+  publicly_accessible    = false
+  multi_az               = false
 
   backup_retention_period = var.backup_retention_days
   skip_final_snapshot     = var.skip_final_snapshot

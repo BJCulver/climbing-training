@@ -76,11 +76,11 @@ resource "aws_lambda_function" "extract" {
 
   environment {
     variables = {
-      DB_SECRET_ARN     = var.db_secret_arn
-      DB_ENDPOINT       = var.db_endpoint
-      DB_NAME           = var.db_name
-      AUDIO_BUCKET      = var.audio_bucket_name
-      BEDROCK_MODEL_ID  = var.bedrock_model_id
+      DB_SECRET_ARN    = var.db_secret_arn
+      DB_ENDPOINT      = var.db_endpoint
+      DB_NAME          = var.db_name
+      AUDIO_BUCKET     = var.audio_bucket_name
+      BEDROCK_MODEL_ID = var.bedrock_model_id
     }
   }
 }
@@ -89,7 +89,7 @@ resource "aws_cloudwatch_event_rule" "transcribe_job_complete" {
   name = "${var.name_prefix}-transcribe-job-complete"
 
   event_pattern = jsonencode({
-    source      = ["aws.transcribe"]
+    source        = ["aws.transcribe"]
     "detail-type" = ["Transcribe Job State Change"]
     detail = {
       TranscriptionJobStatus = ["COMPLETED", "FAILED"]
