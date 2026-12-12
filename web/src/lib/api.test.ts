@@ -1,17 +1,42 @@
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { server } from '../test/msw-server'
-import { API_BASE_URL, createSession, listSessions, presignUpload, uploadAudio } from './api'
+import {
+  API_BASE_URL,
+  createSession,
+  listSessions,
+  presignUpload,
+  setAuthToken,
+  uploadAudio,
+} from './api'
 
 describe('api client', () => {
+  afterEach(() => setAuthToken(null))
+
+  it('sends the bearer token once one is set, and none before', async () => {
+    const seen: (string | null)[] = []
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, ({ request }) => {
+        seen.push(request.headers.get('Authorization'))
+        return HttpResponse.json([])
+      }),
+    )
+
+    await listSessions()
+    setAuthToken('abc.def.ghi')
+    await listSessions()
+
+    expect(seen).toEqual([null, 'Bearer abc.def.ghi'])
+  })
+
   it('listSessions returns the parsed JSON array', async () => {
-    const sessions = await listSessions('user-1')
+    const sessions = await listSessions()
     expect(sessions).toHaveLength(1)
     expect(sessions[0].session_type).toBe('aerobic_arc')
   })
 
   it('createSession posts the body and returns the created session', async () => {
-    const session = await createSession('user-1', { date: '2027-01-06', effort: 7 })
+    const session = await createSession({ date: '2027-01-06', effort: 7 })
     expect(session.session_id).toBe('session-new')
     expect(session.effort).toBe(7)
   })
@@ -20,7 +45,7 @@ describe('api client', () => {
     server.use(
       http.get(`${API_BASE_URL}/sessions`, () => HttpResponse.json({}, { status: 500 })),
     )
-    await expect(listSessions('user-1')).rejects.toThrow('500')
+    await expect(listSessions()).rejects.toThrow('500')
   })
 
   it('uploadAudio presigns then PUTs the blob to the returned URL', async () => {
@@ -33,7 +58,7 @@ describe('api client', () => {
     )
 
     const blob = new Blob(['fake audio'], { type: 'audio/webm' })
-    const key = await uploadAudio('user-1', blob)
+    const key = await uploadAudio(blob)
 
     expect(key).toBe('uploads/mock-user/2027-01-06/mock.webm')
     expect(putBody).toBeDefined()
@@ -45,11 +70,11 @@ describe('api client', () => {
         new HttpResponse(null, { status: 403 }),
       ),
     )
-    await expect(uploadAudio('user-1', new Blob(['x']))).rejects.toThrow('403')
+    await expect(uploadAudio(new Blob(['x']))).rejects.toThrow('403')
   })
 
   it('presignUpload sends the content type and returns the presigned fields', async () => {
-    const result = await presignUpload('user-1', 'audio/webm')
+    const result = await presignUpload('audio/webm')
     expect(result.s3_key).toContain('uploads/')
     expect(result.upload_url).toContain('s3.amazonaws.com')
   })

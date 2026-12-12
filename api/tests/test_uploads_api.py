@@ -27,16 +27,16 @@ def override_settings():
     app.dependency_overrides.pop(get_settings, None)
 
 
-def test_presign_upload_returns_a_url_and_matching_key(client, sample_user, override_settings):
+def test_presign_upload_returns_a_url_and_matching_key(auth_client, sample_user, override_settings):
     boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="test-audio-bucket")
 
-    response = client.post(
-        "/uploads/presign",
-        params={"user_id": str(sample_user.user_id)},
-        json={"content_type": "audio/webm"},
-    )
+    response = auth_client.post("/uploads/presign", json={"content_type": "audio/webm"})
     assert response.status_code == 200
     body = response.json()
     assert body["s3_key"].startswith(f"uploads/{sample_user.user_id}/")
     assert body["s3_key"].endswith(".webm")
     assert "test-audio-bucket" in body["upload_url"]
+
+
+def test_presign_requires_authentication(client, override_settings):
+    assert client.post("/uploads/presign", json={}).status_code == 401

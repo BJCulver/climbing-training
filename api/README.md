@@ -6,7 +6,7 @@ FastAPI backend on Lambda (via Mangum) behind API Gateway, storing everything in
 
 ```
 uv venv .venv && uv pip install -r requirements-dev.txt --python .venv/bin/python
-cp .env.example .env
+cp .env.example .env              # set DEV_AUTH_USER_SUB to act as a Cognito user locally
 docker run -p 8001:8000 amazon/dynamodb-local      # or skip and point at real AWS
 .venv/bin/python -m scripts.local_tables            # creates the 8 tables locally
 .venv/bin/uvicorn app.main:app --reload
@@ -58,7 +58,10 @@ scripts/
 tests/
 ```
 
-## Known gaps (Phase 1 scope, not yet done)
+## Auth
 
-- No real auth dependency yet — routes take `user_id` as a query param with a `TODO(Phase 1)` marker. Wiring the Cognito JWT -> `User` lookup (`repositories/users.get_by_cognito_sub` already exists for it) replaces all of those.
+`app/auth.py`'s `current_user` dependency identifies the caller from the Cognito claims API Gateway has already verified (exposed by Mangum as `request.scope[\"aws.event\"]`), and provisions a `users` item on first use. Locally, `DEV_AUTH_USER_SUB` stands in — ignored whenever an API Gateway event is present. No route takes a user id from the client.
+
+## Known gaps
+
 - No referential integrity from the database — DynamoDB has no foreign keys. The routers check the references that matter (a workout entry's session, a result's checkpoint, both scoped to the same user); anything else is the caller's responsibility.

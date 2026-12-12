@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
+from app.auth import current_user
 from app.domain import BlockTemplate, Cycle, ScheduleWeek, User
 from app.dynamo import reset_clients
 from app.main import app
@@ -46,13 +47,40 @@ def aws(monkeypatch):
 
 @pytest.fixture()
 def client():
+    """Unauthenticated: no API Gateway claims and no DEV_AUTH_USER_SUB."""
     with TestClient(app) as c:
         yield c
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture()
 def sample_user() -> User:
     return users_repo.put(User(email="ben@example.com", cognito_sub=str(uuid.uuid4())))
+
+
+@pytest.fixture()
+def other_user() -> User:
+    return users_repo.put(User(email="someone@example.com", cognito_sub=str(uuid.uuid4())))
+
+
+@pytest.fixture()
+def act_as(client):
+    """act_as(user) makes subsequent requests authenticate as `user`.
+
+    Overrides current_user itself; the real claim-reading logic is tested
+    separately in test_auth.py (including through the Mangum handler)."""
+
+    def _act_as(user: User) -> None:
+        app.dependency_overrides[current_user] = lambda: user
+
+    return _act_as
+
+
+@pytest.fixture()
+def auth_client(client, act_as, sample_user):
+    """A client authenticated as sample_user."""
+    act_as(sample_user)
+    return client
 
 
 @pytest.fixture()

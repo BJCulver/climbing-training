@@ -8,10 +8,6 @@ import {
 } from '../lib/api'
 import { VoiceRecorder } from '../lib/recorder'
 
-// TODO(Phase 1): replace with the signed-in user's id once the
-// Cognito JWT flow exists — see api/README.md's "Known gaps".
-const DEV_USER_ID = import.meta.env.VITE_DEV_USER_ID ?? '00000000-0000-0000-0000-000000000000'
-
 const SESSION_TYPES: SessionType[] = [
   'aerobic_arc',
   'rope_day',
@@ -38,7 +34,7 @@ export function LogPage() {
   >('idle')
 
   async function refresh() {
-    setSessions(await listSessions(DEV_USER_ID))
+    setSessions(await listSessions())
   }
 
   useEffect(() => {
@@ -47,7 +43,7 @@ export function LogPage() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    await createSession(DEV_USER_ID, {
+    await createSession({
       date,
       session_type: sessionType,
       duration_min: duration ? Number(duration) : null,
@@ -67,7 +63,7 @@ export function LogPage() {
       const blob = await recorder.stop()
       setRecordingStatus('uploading')
       try {
-        await uploadAudio(DEV_USER_ID, blob)
+        await uploadAudio(blob)
         setRecordingStatus('uploaded')
       } catch {
         setRecordingStatus('error')

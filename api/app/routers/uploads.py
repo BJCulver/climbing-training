@@ -4,7 +4,9 @@ from datetime import date
 import boto3
 from fastapi import APIRouter, Depends
 
+from ..auth import current_user
 from ..config import Settings, get_settings
+from ..domain import User
 from ..schemas import UploadUrlRequest, UploadUrlResponse
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
@@ -30,13 +32,12 @@ def build_upload_key(user_id: uuid.UUID, content_type: str, *, today: date | Non
 @router.post("/presign", response_model=UploadUrlResponse)
 def presign_upload(
     body: UploadUrlRequest,
-    # TODO(Phase 1): replace with the real authenticated-user dependency
-    # once the Cognito JWT -> User lookup exists; a request shouldn't be
-    # able to claim an arbitrary user_id for itself.
-    user_id: uuid.UUID,
+    user: User = Depends(current_user),
     settings: Settings = Depends(get_settings),
 ) -> UploadUrlResponse:
-    key = build_upload_key(user_id, body.content_type)
+    # The key embeds the *authenticated* user's id — the transcribe Lambda
+    # trusts it to attribute the recording, so it must never come from input.
+    key = build_upload_key(user.user_id, body.content_type)
     s3_client = boto3.client("s3", region_name=settings.aws_region)
     url = s3_client.generate_presigned_url(
         "put_object",

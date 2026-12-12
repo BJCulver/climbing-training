@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     audio_bucket: str | None = None
     bedrock_model_id: str | None = None
 
+    # Local dev only — see app/auth.py. Ignored behind API Gateway.
+    dev_auth_user_sub: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:
