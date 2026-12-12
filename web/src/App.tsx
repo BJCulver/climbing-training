@@ -10,6 +10,7 @@ import {
 } from './lib/auth'
 import { LogPage } from './pages/LogPage'
 import { ReviewPage } from './pages/ReviewPage'
+import { HistoryPage } from './pages/HistoryPage'
 import { TestsPage } from './pages/TestsPage'
 import { ThisWeekPage } from './pages/ThisWeekPage'
 
@@ -67,7 +68,7 @@ export default function App({ config: configProp }: { config?: AuthConfig }) {
 // The grid library is large; only load it when the Plan tab is opened.
 const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })))
 
-type Tab = 'week' | 'plan' | 'log' | 'review' | 'tests'
+type Tab = 'week' | 'history' | 'plan' | 'log' | 'review' | 'tests'
 
 function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>('week')
@@ -80,11 +81,12 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
   }
   useEffect(refreshDraftCount, [])
 
-  const tabs: [Tab, string][] = [
+  const tabs: [Tab, string, number?][] = [
     ['week', 'Week'],
+    ['history', 'History'],
     ['plan', 'Plan'],
     ['log', 'Log'],
-    ['review', draftCount ? `Review (${draftCount})` : 'Review'],
+    ['review', 'Review', draftCount],
     ['tests', 'Tests'],
   ]
 
@@ -97,13 +99,25 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
         </button>
       </header>
       <nav aria-label="Sections">
-        {tabs.map(([key, label]) => (
-          <button key={key} type="button" aria-current={tab === key} onClick={() => setTab(key)}>
+        {tabs.map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            aria-current={tab === key}
+            aria-label={count ? `${label} (${count})` : undefined}
+            onClick={() => setTab(key)}
+          >
             {label}
+            {!!count && (
+              <span className="badge" aria-hidden="true">
+                {count}
+              </span>
+            )}
           </button>
         ))}
       </nav>
       {tab === 'week' && <ThisWeekPage />}
+      {tab === 'history' && <HistoryPage />}
       {tab === 'plan' && (
         <Suspense fallback={<p>Loading plan…</p>}>
           <PlanPage />

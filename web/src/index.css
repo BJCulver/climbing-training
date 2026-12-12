@@ -99,6 +99,7 @@ nav[aria-label='Sections'] {
 
 nav[aria-label='Sections'] button {
   flex: 1;
+  min-width: 0; /* six tabs must fit a 360px phone without widening the page */
   max-width: 128px;
   border: 0;
   border-radius: 0;
@@ -107,7 +108,19 @@ nav[aria-label='Sections'] button {
   font-size: 0.78rem;
   font-weight: 600;
   white-space: nowrap;
+  padding: 0 2px;
+}
+
+nav[aria-label='Sections'] .badge {
+  display: inline-block;
+  min-width: 1.3em;
+  margin-left: 3px;
   padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.7rem;
+  line-height: 1.4;
 }
 
 nav[aria-label='Sections'] button[aria-current='true'] {

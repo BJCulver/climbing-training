@@ -48,6 +48,7 @@ src/
     recorder.ts   MediaRecorder wrapper for voice-memo capture
   pages/
     LogPage.tsx   manual logging form + recent sessions + voice-note recording
+    HistoryPage.tsx  week-by-day calendar of done sessions (type codes, colored by pain or effort)
   test/           vitest setup, MSW server/handlers, MediaRecorder/getUserMedia mocks
 ```
 

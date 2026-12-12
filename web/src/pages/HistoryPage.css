@@ -1,0 +1,221 @@
+/*
+ * History calendar. Color is one-hue-per-metric, ordered light -> dark
+ * (pain = red, effort = blue), five levels. Ramps were checked with the
+ * dataviz palette validator: lightness monotone, lightest step >= 2:1
+ * against the card, and the label ink (dark or white) picked per step by
+ * APCA. Dark mode has its own steps, running dark -> light.
+ */
+.cal,
+.cal-legend {
+  --ink-0: #0b0b0b;
+  --ink-1: #ffffff;
+  --ink-2: #ffffff;
+  --ink-3: #ffffff;
+  --ink-4: #ffffff;
+}
+
+.cal[data-metric='pain'],
+.cal-legend[data-metric='pain'] {
+  --lvl-0: #f4a09a;
+  --lvl-1: #ee7a72;
+  --lvl-2: #e04f48;
+  --lvl-3: #b82a2a;
+  --lvl-4: #7d1a1a;
+}
+
+.cal[data-metric='effort'],
+.cal-legend[data-metric='effort'] {
+  --lvl-0: #84b9f3;
+  --lvl-1: #519ced;
+  --lvl-2: #2370cd;
+  --lvl-3: #17549f;
+  --lvl-4: #0e3d7e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .cal[data-metric='pain'],
+  .cal-legend[data-metric='pain'] {
+    --lvl-0: #a33434;
+    --lvl-1: #c64040;
+    --lvl-2: #e0605a;
+    --lvl-3: #f3918b;
+    --lvl-4: #ffc4bf;
+    --ink-0: #ffffff;
+    --ink-3: #0b0b0b;
+    --ink-4: #0b0b0b;
+  }
+  .cal[data-metric='effort'],
+  .cal-legend[data-metric='effort'] {
+    --lvl-0: #1757ac;
+    --lvl-1: #2370cd;
+    --lvl-2: #4692e8;
+    --lvl-3: #7db6f2;
+    --lvl-4: #b9d9fa;
+    --ink-0: #ffffff;
+    --ink-3: #0b0b0b;
+    --ink-4: #0b0b0b;
+  }
+}
+
+[data-level='0'] { background: var(--lvl-0); color: var(--ink-0); }
+[data-level='1'] { background: var(--lvl-1); color: var(--ink-1); }
+[data-level='2'] { background: var(--lvl-2); color: var(--ink-2); }
+[data-level='3'] { background: var(--lvl-3); color: var(--ink-3); }
+[data-level='4'] { background: var(--lvl-4); color: var(--ink-4); }
+/* No value logged: neutral and hatched, so it never reads as "low". */
+[data-level='none'] {
+  color: var(--text);
+  background: repeating-linear-gradient(
+    45deg,
+    var(--surface-2) 0 4px,
+    var(--border) 4px 6px
+  );
+}
+
+/* ---- Toolbar ---- */
+
+.cal-toolbar .segmented {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.segmented legend {
+  float: left;
+  margin: 0 4px 0 0;
+}
+
+.segmented label {
+  position: relative; /* contains the visually hidden radio */
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.segmented label:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---- Grid ---- */
+
+.cal {
+  display: grid;
+  gap: 4px;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: 3.1rem repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cal-head span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+
+.cal-week {
+  align-self: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* surface gap between split sessions */
+  min-height: 48px;
+  padding: 2px;
+  border-radius: 6px;
+  /* The card surface, not --surface-2: the ramps' lightest steps are
+     validated for >= 2:1 against it. */
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.cal-day[data-today] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Days still to come: faded frame only, so a session logged ahead stays legible. */
+.cal-day[data-future] {
+  background: transparent;
+  border-style: dashed;
+}
+
+.cal-seg {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.cal-seg[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.cal-detail {
+  margin: 12px 0 0;
+  color: var(--text);
+}
+
+/* ---- Legend ---- */
+
+.cal-scale,
+.cal-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+main .cal-scale li,
+main .cal-types li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  font-size: 0.875rem;
+}
+
+.cal-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
