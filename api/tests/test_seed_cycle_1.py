@@ -63,9 +63,17 @@ def test_schedule_weeks_point_at_real_templates(sample_user):
         assert week.block_template_id in template_ids
 
 
-def test_strength_prescriptions_carry_the_real_progression_rule(sample_user):
+def test_strength_prescription_holds_loads_constant(sample_user):
     seed(sample_user.user_id)
     strength = plans_repo.find_template_by_name(sample_user.user_id, "Strength")
     assert [w.week_number for w in strength.weeks] == [1, 2, 3, 4]
-    assert "hold" in strength.weeks[0].prescription["progression_rule"].lower()
-    assert "fixed" in strength.weeks[1].prescription["progression_rule"].lower()
+    assert "constant" in strength.weeks[0].prescription.progression_rule.lower()
+
+
+def test_seeded_weeks_are_targets_not_days(sample_user):
+    seed(sample_user.user_id)
+    pe = plans_repo.find_template_by_name(sample_user.user_id, "Power Endurance")
+    targets = {t.session_type.value: t for t in pe.weeks[0].prescription.targets}
+    assert targets["power_endurance"].count == 2
+    assert targets["power_endurance"].max_count == 3  # the overtraining cap gets flagged
+    assert targets["prehab"].count == 2

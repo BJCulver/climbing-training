@@ -38,8 +38,9 @@ variable "cognito_client_id" {
 }
 
 variable "lambda_timeout_seconds" {
-  type    = number
-  default = 15
+  description = "API Gateway caps integrations at 30s; paste-a-note waits on a Bedrock call."
+  type        = number
+  default     = 29
 }
 
 variable "lambda_memory_mb" {
@@ -49,5 +50,14 @@ variable "lambda_memory_mb" {
 
 variable "cors_allowed_origins" {
   description = "Browser origins allowed to call the API (the web app's URLs)."
+  type        = list(string)
+}
+
+variable "bedrock_model_id" {
+  type = string
+}
+
+variable "bedrock_resource_arns" {
+  description = "Same as the pipeline module's: inference profile ARN + regional foundation-model ARNs."
   type        = list(string)
 }

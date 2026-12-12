@@ -9,7 +9,7 @@ import enum
 import uuid
 from datetime import UTC, date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class TemplateSource(str, enum.Enum):
@@ -64,11 +64,41 @@ class Cycle(BaseModel):
     notes: str | None = None
 
 
+class PlanTarget(BaseModel):
+    """
+    "Do `count` sessions of this type this week, on whatever days suit" —
+    no day-of-week assignment, by design. `max_count` (optional) is a cap
+    worth flagging when exceeded, e.g. PE sessions or anything in a deload.
+    """
+
+    session_type: SessionType
+    count: int = Field(ge=0)
+    max_count: int | None = Field(default=None, ge=0)
+    description: str = ""
+
+    @model_validator(mode="after")
+    def _cap_not_below_target(self) -> "PlanTarget":
+        if self.max_count is not None and self.max_count < self.count:
+            raise ValueError("max_count can't be below count")
+        return self
+
+
+class Prescription(BaseModel):
+    targets: list[PlanTarget] = Field(default_factory=list)
+    progression_rule: str = ""
+    notes: str = ""
+
+    @model_validator(mode="after")
+    def _one_target_per_type(self) -> "Prescription":
+        types = [t.session_type for t in self.targets]
+        if len(types) != len(set(types)):
+            raise ValueError("at most one target per session type")
+        return self
+
+
 class TemplateWeek(BaseModel):
     week_number: int
-    # {"sessions": [{"role", "description", "progression_rule"}, ...],
-    #  "fingerboard": {...}, "prehab": {...}, "progression_rule": "...", "notes": "..."}
-    prescription: dict
+    prescription: Prescription
 
 
 class BlockTemplate(BaseModel):
@@ -100,6 +130,9 @@ class Session(BaseModel):
     date: date
     schedule_week_start: date | None = None
     session_type: SessionType | None = None
+    # "Also did" — one gym visit often covers limit bouldering + fingerboard
+    # + prehab. Plan adherence counts the primary type and these.
+    extra_types: list[SessionType] = Field(default_factory=list)
     duration_min: int | None = None
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)
@@ -108,6 +141,19 @@ class Session(BaseModel):
     raw_input_audio_s3_key: str | None = None
     ai_processed: bool = False
     ai_status: AiStatus = AiStatus.none
+
+    @property
+    def all_types(self) -> set[SessionType]:
+        return ({self.session_type} if self.session_type else set()) | set(self.extra_types)
+
+    @property
+    def is_draft(self) -> bool:
+        """AI-extracted and not yet confirmed — doesn't count toward the plan."""
+        return self.ai_status in {
+            AiStatus.transcribing,
+            AiStatus.ready_for_review,
+            AiStatus.extraction_failed,
+        }
 
 
 class WorkoutEntry(BaseModel):

@@ -11,6 +11,7 @@ from .domain import AiStatus, CheckpointStatus, SessionType
 class SessionCreate(BaseModel):
     date: date
     session_type: SessionType | None = None
+    extra_types: list[SessionType] = Field(default_factory=list)
     duration_min: int | None = Field(default=None, ge=0)
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)
@@ -24,10 +25,12 @@ class SessionRead(BaseModel):
     date: date
     schedule_week_start: date | None
     session_type: SessionType | None
+    extra_types: list[SessionType]
     duration_min: int | None
     effort: int | None
     pain: int | None
     notes: str | None
+    raw_input_text: str | None
     ai_processed: bool
     ai_status: AiStatus
 
@@ -98,6 +101,9 @@ class TestCheckpointRead(BaseModel):
 
 class UploadUrlRequest(BaseModel):
     content_type: str = Field(default="audio/webm")
+    # The session's date in the *client's* timezone. Lambda runs in UTC, so
+    # defaulting to the server's today would log an evening session as tomorrow.
+    session_date: date | None = None
 
 
 class UploadUrlResponse(BaseModel):
@@ -123,8 +129,18 @@ class ExtractedSession(BaseModel):
     """
 
     session_type: SessionType | None = None
+    extra_types: list[SessionType] = Field(default_factory=list)
     duration_min: int | None = Field(default=None, ge=0)
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)
     notes: str | None = None
     workout_entries: list[ExtractedWorkoutEntry] = Field(default_factory=list)
+
+
+class SessionConfirm(ExtractedSession):
+    """The reviewed draft: whatever the user kept or corrected. Entries replace the draft's."""
+
+
+class NoteCreate(BaseModel):
+    date: date
+    text: str = Field(min_length=1, max_length=5000)

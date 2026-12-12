@@ -31,3 +31,22 @@ def test_extracted_session_defaults_to_empty_workout_entries():
     extracted = ExtractedSession.model_validate({})
     assert extracted.workout_entries == []
     assert extracted.session_type is None
+
+
+def test_plan_target_cap_cannot_be_below_target():
+    from app.domain import PlanTarget
+
+    with pytest.raises(ValidationError):
+        PlanTarget(session_type="prehab", count=2, max_count=1)
+
+
+def test_prescription_allows_one_target_per_type():
+    from app.domain import PlanTarget, Prescription
+
+    with pytest.raises(ValidationError):
+        Prescription(
+            targets=[
+                PlanTarget(session_type="prehab", count=1),
+                PlanTarget(session_type="prehab", count=2),
+            ]
+        )

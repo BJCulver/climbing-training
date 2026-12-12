@@ -40,7 +40,24 @@ resource "aws_iam_role_policy" "api_permissions" {
         Sid      = "PresignAudioUploads"
         Effect   = "Allow"
         Action   = "s3:PutObject"
-        Resource = "${var.audio_bucket_arn}/*"
+        Resource = "${var.audio_bucket_arn}/uploads/*"
+      },
+      {
+        # Deleting a session also removes its audio + transcript.
+        Sid    = "DeleteSessionAudio"
+        Effect = "Allow"
+        Action = "s3:DeleteObject"
+        Resource = [
+          "${var.audio_bucket_arn}/uploads/*",
+          "${var.audio_bucket_arn}/transcripts/*",
+        ]
+      },
+      {
+        # POST /sessions/from-note extracts a draft synchronously.
+        Sid      = "InvokeBedrockClaude"
+        Effect   = "Allow"
+        Action   = "bedrock:InvokeModel"
+        Resource = var.bedrock_resource_arns
       }
     ]
   })

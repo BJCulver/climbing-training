@@ -38,16 +38,18 @@ module "cdn" {
 module "api" {
   source = "../../modules/api"
 
-  name_prefix          = var.name_prefix
-  region               = var.region
-  source_dir           = "${path.module}/../../../api/build" # run api/build.sh first — see api/README.md
-  table_names          = module.data.table_names
-  table_arns           = module.data.table_arns
-  audio_bucket_name    = module.storage.audio_bucket_name
-  audio_bucket_arn     = module.storage.audio_bucket_arn
-  cognito_user_pool_id = module.auth.user_pool_id
-  cognito_client_id    = module.auth.client_id
-  cors_allowed_origins = var.cors_allowed_origins
+  name_prefix           = var.name_prefix
+  region                = var.region
+  source_dir            = "${path.module}/../../../api/build" # run api/build.sh first — see api/README.md
+  table_names           = module.data.table_names
+  table_arns            = module.data.table_arns
+  audio_bucket_name     = module.storage.audio_bucket_name
+  audio_bucket_arn      = module.storage.audio_bucket_arn
+  cognito_user_pool_id  = module.auth.user_pool_id
+  cognito_client_id     = module.auth.client_id
+  cors_allowed_origins  = var.cors_allowed_origins
+  bedrock_model_id      = var.bedrock_model_id
+  bedrock_resource_arns = var.bedrock_resource_arns
 }
 
 module "pipeline" {

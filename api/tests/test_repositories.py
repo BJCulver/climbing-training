@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from boto3.dynamodb.conditions import Key
 
-from app.domain import BlockTemplate, TemplateWeek
+from app.domain import BlockTemplate, Prescription, TemplateWeek
 from app.dynamo import _from_ddb, _to_ddb, query_all, table
 from app.repositories import plans as plans_repo
 from app.repositories import users as users_repo
@@ -26,8 +26,8 @@ def test_template_weeks_are_stored_sorted(sample_user):
         user_id=sample_user.user_id,
         name="t",
         weeks=[
-            TemplateWeek(week_number=2, prescription={"notes": "b"}),
-            TemplateWeek(week_number=1, prescription={"notes": "a"}),
+            TemplateWeek(week_number=2, prescription=Prescription(notes="b")),
+            TemplateWeek(week_number=1, prescription=Prescription(notes="a")),
         ],
     )
     plans_repo.put_template(template)

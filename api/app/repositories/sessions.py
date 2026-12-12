@@ -32,3 +32,7 @@ def list_for_user(user_id: uuid.UUID, *, newest_first: bool = True) -> list[Sess
         ScanIndexForward=not newest_first,
     )
     return [from_item(Session, i) for i in items]
+
+
+def delete(session_id: uuid.UUID) -> None:
+    table("sessions").delete_item(Key={"session_id": str(session_id)})

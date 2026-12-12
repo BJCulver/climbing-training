@@ -16,278 +16,227 @@ import sys
 import uuid
 from datetime import date
 
-from app.domain import BlockTemplate, Cycle, ScheduleWeek, TemplateWeek, TestCheckpoint
+from app.domain import (
+    BlockTemplate,
+    Cycle,
+    PlanTarget,
+    Prescription,
+    ScheduleWeek,
+    TemplateWeek,
+    TestCheckpoint,
+)
 from app.repositories import benchmarks as benchmarks_repo
 from app.repositories import plans as plans_repo
 from app.repositories import schedule as schedule_repo
 
 # --- Block Templates -------------------------------------------------
-# Each week's `prescription` is {"sessions": [...], "fingerboard": {...},
-# "prehab": {...}, "notes": "..."} — see docs/data-model.md on why this
-# replaced the Sheet's fixed Session A/B/C/Fingerboard/Prehab columns.
+# Each week is a set of targets — "this many sessions of this type, any
+# day that week" — rather than day-by-day slots. max_count marks caps
+# worth flagging (PE overtraining, anything in a deload, the wrist).
+#
+# T(type, count, max_count, description)
+
+
+def T(session_type: str, count: int, max_count: int | None = None, description: str = "") -> dict:
+    return {
+        "session_type": session_type,
+        "count": count,
+        "max_count": max_count,
+        "description": description,
+    }
+
+
+PREHAB = T("prehab", 2, description="15-20 min wrist + shoulder circuit")
+
+BASE_PROGRESSION = (
+    "Within-block: ARC duration up ~5 min/week. Between cycles: if this felt easy "
+    "throughout, start the next Base block at the higher end."
+)
+STRENGTH_PROGRESSION = (
+    "Between-cycle only: hangboard load/edge and weighted pull-up/deadlift/bench "
+    "weight stay CONSTANT all 4 weeks — set from the latest test results, raised only "
+    "at the start of the next Strength block."
+)
+PE_PROGRESSION = (
+    "Within-block: work:rest 1:2 (Wk1-2) to 1:1 (Wk3-4), harder problems / shorter "
+    "rests as tolerated. 48-72h between PE sessions."
+)
+
+
+def _base_week(n: int, arc_minutes: str, rope: str, notes: str = "") -> dict:
+    return {
+        "week_number": n,
+        "targets": [
+            T(
+                "aerobic_arc",
+                1,
+                description=f"{arc_minutes} min continuous, mild pump only (1-2/10)",
+            ),
+            T("rope_day", 1, description=rope),
+            T(
+                "limit_boulder",
+                1,
+                2,
+                "Capped 45 min or fixed attempts; grade floats to today's limit",
+            ),
+            T("fingerboard", 1, 1, "Short, 10-15 min @ ~80-85%, only if no pain"),
+            PREHAB,
+        ],
+        "progression_rule": BASE_PROGRESSION,
+        "notes": notes,
+    }
+
+
+def _strength_week(n: int, notes: str = "") -> dict:
+    return {
+        "week_number": n,
+        "targets": [
+            T(
+                "limit_boulder",
+                1,
+                description="Low volume, full 3-5 min rests; board-style moves, cutting feet",
+            ),
+            T(
+                "strength_board",
+                1,
+                description="45deg home wall: board power + cut-loose drills, capped 45 min",
+            ),
+            T("rope_day", 1, description="Maintain comfort, moderate mileage"),
+            T(
+                "fingerboard",
+                2,
+                2,
+                "Max hangs ~5x7-10s near-max (>=3 min rest) + one lighter repeaters day",
+            ),
+            T(
+                "aerobic_arc",
+                1,
+                description="15-20 min ARC/footboard circuit to hold the aerobic base",
+            ),
+            PREHAB,
+        ],
+        "progression_rule": STRENGTH_PROGRESSION,
+        "notes": notes,
+    }
+
+
+def _pe_week(n: int, pe1: str, pe2: str, notes: str = "") -> dict:
+    return {
+        "week_number": n,
+        "targets": [
+            T("power_endurance", 2, 3, f"{pe1}. {pe2}"),
+            T(
+                "rope_day",
+                1,
+                description="Redpoint burns outside if weather allows, else indoor lead mileage",
+            ),
+            T("fingerboard", 1, 1, "Light — PE and heavy fingerboarding compete for recovery"),
+            PREHAB,
+        ],
+        "progression_rule": PE_PROGRESSION,
+        "notes": notes,
+    }
+
 
 TEMPLATES: dict[str, list[dict]] = {
     "Maintenance": [
         {
             "week_number": 1,
-            "sessions": [{"role": "Maintenance", "description": "Keep current routine as-is."}],
-            "fingerboard": {"description": "As currently doing"},
-            "prehab": {"description": "2x/wk if not already"},
-            "notes": "Priority is letting niggles calm before the next real block starts. Cap any board session.",
+            "targets": [PREHAB],
+            "notes": "Keep the current routine; let niggles calm before the next block. Cap any board session.",
         }
     ],
     "Trip/Rest": [
         {
             "week_number": 1,
-            "sessions": [
-                {"role": "Rest/Trip", "description": "Rest, or casual/easy climbing if available."}
-            ],
-            "fingerboard": {"description": "Skip unless pain-free and convenient"},
-            "prehab": {"description": "Light, if convenient"},
-            "notes": "Doubles as recovery before/after a block. Don't chase volume here.",
+            "targets": [T("prehab", 0, description="Light, if convenient")],
+            "notes": "Recovery. Rest or casual climbing — don't chase volume.",
         }
     ],
     "Aerobic Base": [
-        {
-            "week_number": 1,
-            "sessions": [
-                {
-                    "role": "ARC",
-                    "description": "20-25 min continuous easy climbing, mild pump only (1-2/10). Footboard (~25deg) or feet-on-ground.",
-                },
-                {
-                    "role": "Rope day",
-                    "description": "Easy mileage, up-and-down on short routes, practice shaking out, 2-3 relaxed falls.",
-                },
-                {
-                    "role": "Limit boulder",
-                    "description": "1 session, capped 45 min or fixed attempts. Let grade/problems float to current limit.",
-                },
-            ],
-            "fingerboard": {"description": "1x/wk, short, 10-15 min @ ~80-85%, only if no pain"},
-            "prehab": {"description": "2x/wk, 15-20 min wrist+shoulder circuit"},
-            "progression_rule": "Within-block: ARC duration increases ~5 min/week across the 4 weeks. Between cycles: if this felt easy throughout, start the next Base block at the higher end of the range.",
-            "notes": "Log every session (incl. skips) - Wk1-4 double as the follow-through test on first use.",
-        },
-        {
-            "week_number": 2,
-            "sessions": [
-                {"role": "ARC", "description": "25-30 min, same mild-pump rule."},
-                {
-                    "role": "Rope day",
-                    "description": "Same as Wk1, add 1-2 new routes/problems to flash for sequence reading.",
-                },
-                {"role": "Limit boulder", "description": "1 session, same cap."},
-            ],
-            "fingerboard": {"description": "1x/wk, short, if no pain"},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "See Wk1 progression rule.",
-        },
-        {
-            "week_number": 3,
-            "sessions": [
-                {"role": "ARC", "description": "30-40 min."},
-                {
-                    "role": "Rope day",
-                    "description": "Slightly more mileage, keep gripping relaxed.",
-                },
-                {"role": "Limit boulder", "description": "1 session, same cap."},
-            ],
-            "fingerboard": {"description": "1x/wk, short"},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "See Wk1 progression rule.",
-            "notes": "Follow-through check-in on first use: how many of the last 2 weeks' sessions actually happened and got logged?",
-        },
-        {
-            "week_number": 4,
-            "sessions": [
-                {"role": "ARC", "description": "30-45 min, upper end of base volume."},
-                {"role": "Rope day", "description": "Normal mileage."},
-                {"role": "Limit boulder", "description": "1 session, same cap."},
-            ],
-            "fingerboard": {"description": "1x/wk, short"},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "See Wk1 progression rule.",
-            "notes": "End of block: retest benchmarks.",
-        },
+        _base_week(
+            1,
+            "20-25",
+            "Easy mileage, up-and-down on short routes, practice shaking out, 2-3 relaxed falls",
+            "Wk1-4 double as the follow-through test on first use: log everything, incl. skips.",
+        ),
+        _base_week(2, "25-30", "Same as Wk1, plus flash 1-2 new routes for sequence reading"),
+        _base_week(
+            3,
+            "30-40",
+            "Slightly more mileage, keep gripping relaxed",
+            "Follow-through check-in: how many of the last 2 weeks' sessions happened and got logged?",
+        ),
+        _base_week(4, "30-45", "Normal mileage", "End of block: retest benchmarks."),
     ],
     "Deload": [
         {
             "week_number": 1,
-            "sessions": [
-                {"role": "ARC/easiest", "description": "15-20 min, easy."},
-                {"role": "Rope day", "description": "Short and easy, no pushing."},
-                {
-                    "role": "Touch",
-                    "description": "Skip or very light/short touch of whatever was the focus of the block just finished.",
-                },
+            "targets": [
+                T("aerobic_arc", 1, 1, "15-20 min, easy"),
+                T("rope_day", 1, 1, "Short and easy, no pushing"),
+                T("limit_boulder", 0, 1, "Optional light touch only"),
+                T("fingerboard", 0, 1, "Light or skip"),
+                PREHAB,
             ],
-            "fingerboard": {"description": "Light or skip"},
-            "prehab": {"description": "2x/wk - keep this one, it's low-strain"},
-            "progression_rule": "No progression - intentionally ~40-60% less total load than the block just finished, same frequency, moderate-high intensity on what's kept.",
+            "progression_rule": "No progression — ~40-60% less total load than the block just finished.",
             "notes": "Retest benchmarks at the end of this week.",
         }
     ],
     "Strength": [
-        {
-            "week_number": 1,
-            "sessions": [
-                {
-                    "role": "Limit boulder",
-                    "description": "Low volume, high intensity, full 3-5 min rest between attempts. Drill board-style movement, cutting feet, catching the swing at submax grades first.",
-                },
-                {
-                    "role": "Home wall",
-                    "description": "45deg: board-power + cut-loose drills, capped 45 min or fixed attempts.",
-                },
-                {"role": "Rope day", "description": "Maintain comfort, moderate mileage."},
-            ],
-            "fingerboard": {
-                "description": "2x/wk heavier: max hangs on one limit-boulder day (~5x7-10s near-max, >=3 min rest); lighter repeaters session standalone. SET THE LOAD NOW from latest test results."
-            },
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Between-cycle only: hold hangboard load/edge AND weighted pull-up/deadlift/bench weight CONSTANT through all 4 weeks. Increase only at the START of the next Strength block, from the retest.",
-            "notes": "1x/wk ARC or footboard circuit (15-20 min) to maintain aerobic base.",
-        },
-        {
-            "week_number": 2,
-            "sessions": [
-                {
-                    "role": "Limit boulder",
-                    "description": "Same structure and target intensity as Wk1.",
-                },
-                {"role": "Home wall", "description": "Same cap."},
-                {"role": "Rope day", "description": "Maintain."},
-            ],
-            "fingerboard": {"description": "2x/wk, same loads as Wk1 - do not increase."},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Loads fixed for the whole block.",
-        },
-        {
-            "week_number": 3,
-            "sessions": [
-                {"role": "Limit boulder", "description": "Same structure."},
-                {"role": "Home wall", "description": "Same cap."},
-                {"role": "Rope day", "description": "Maintain."},
-            ],
-            "fingerboard": {"description": "2x/wk, same loads."},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Loads fixed for the whole block.",
-            "notes": "Check in on wrist/shoulder - highest finger/board load block.",
-        },
-        {
-            "week_number": 4,
-            "sessions": [
-                {"role": "Limit boulder", "description": "Same structure."},
-                {"role": "Home wall", "description": "Same cap."},
-                {"role": "Rope day", "description": "Maintain."},
-            ],
-            "fingerboard": {"description": "2x/wk, same loads."},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Log final test results this week to set next cycle's loads.",
-            "notes": "Last week before the outside check/retest.",
-        },
+        _strength_week(1, "Set loads now from the latest test results."),
+        _strength_week(2, "Same loads as Wk1 — do not increase."),
+        _strength_week(3, "Check in on wrist/shoulder — highest finger/board load block."),
+        _strength_week(4, "Log final test results this week to set next cycle's loads."),
     ],
     "Power Endurance": [
-        {
-            "week_number": 1,
-            "sessions": [
-                {
-                    "role": "PE #1",
-                    "description": "Linked boulder circuits or 4x4s, 1:2 work:rest ratio (~1 min on / 2 min off x4).",
-                },
-                {
-                    "role": "PE #2",
-                    "description": "Gym steep-route laps or elevator-shaft route intervals, longer rests, moderate difficulty.",
-                },
-                {
-                    "role": "Rope day",
-                    "description": "Redpoint burns outside if weather allows, else indoor lead mileage.",
-                },
-            ],
-            "fingerboard": {"description": "1x/wk, light"},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Within-block: shift work:rest ratio 1:2 (Wk1-2) to 1:1 (Wk3-4). Between-cycle: use PE benchmark results to decide whether next PE block starts 1:2 or 1:1.",
-            "notes": "2-3 PE sessions/wk max, 48-72h apart. Don't extend past 4 weeks.",
-        },
-        {
-            "week_number": 2,
-            "sessions": [
-                {"role": "PE #1", "description": "Same 1:2 ratio, slightly harder problems."},
-                {
-                    "role": "PE #2",
-                    "description": "Same, shorten rest slightly as fitness improves.",
-                },
-                {"role": "Rope day", "description": "Outside/indoor."},
-            ],
-            "fingerboard": {"description": "1x/wk, light"},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Still 1:2 - don't rush the ratio shift.",
-        },
-        {
-            "week_number": 3,
-            "sessions": [
-                {
-                    "role": "PE #1",
-                    "description": "Shift toward 1:1 ratio (~1 min on/1 min off x4) if tolerating well.",
-                },
-                {
-                    "role": "PE #2",
-                    "description": "Shorter rest, closer to redpoint-level problems/sections.",
-                },
-                {"role": "Rope day", "description": "Push toward redpoint burns."},
-            ],
-            "fingerboard": {"description": "1x/wk, light"},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Transition to 1:1 here.",
-            "notes": "Peak-load week - watch recovery closely.",
-        },
-        {
-            "week_number": 4,
-            "sessions": [
-                {
-                    "role": "PE #1",
-                    "description": "1:1 ratio, hardest linked circuits of the block.",
-                },
-                {"role": "PE #2", "description": "Shortest rest intervals of the block."},
-                {"role": "Rope day", "description": "Redpoint burns."},
-            ],
-            "fingerboard": {"description": "1x/wk, light"},
-            "prehab": {"description": "2x/wk"},
-            "progression_rule": "Retest benchmarks this week.",
-            "notes": "Last full-load week - this fitness builds and fades fast, timed right before taper.",
-        },
+        _pe_week(
+            1,
+            "PE #1: 4x4s or linked circuits at 1:2 work:rest",
+            "PE #2: steep-route laps, longer rests",
+        ),
+        _pe_week(
+            2, "PE #1: same 1:2 ratio, slightly harder problems", "PE #2: shorten rests slightly"
+        ),
+        _pe_week(
+            3,
+            "PE #1: shift toward 1:1 if tolerating well",
+            "PE #2: closer to redpoint-level sections",
+            "Peak-load week — watch recovery closely.",
+        ),
+        _pe_week(
+            4,
+            "PE #1: 1:1, hardest circuits of the block",
+            "PE #2: shortest rests of the block",
+            "Retest benchmarks. This fitness fades fast — timed right before taper.",
+        ),
     ],
     "Taper/Road": [
         {
             "week_number": 1,
-            "sessions": [
-                {
-                    "role": "Home/road",
-                    "description": "If home: 1 more PE session, reduced volume. If traveling: routes on weekends, boulder/rest weekdays.",
-                },
-                {
-                    "role": "Mileage",
-                    "description": "Indoor lead mileage (home) or easy-moderate onsighting (road) - moderate, not maximal.",
-                },
-                {"role": "Rope day", "description": "Either way."},
+            "targets": [
+                T("power_endurance", 1, 1, "If home: one reduced-volume PE session"),
+                T(
+                    "rope_day",
+                    2,
+                    description="Lead mileage / easy-moderate onsighting — moderate, not maximal",
+                ),
+                T("fingerboard", 0, 1, "Light"),
+                PREHAB,
             ],
-            "fingerboard": {"description": "Light"},
-            "prehab": {"description": "2x/wk"},
-            "notes": "If traveling, treat the first 1-2 weeks as moderate mileage, not redpoint pushing.",
+            "progression_rule": "No new progression — arrive fresh.",
+            "notes": "If on the road, treat the first 1-2 weeks as moderate mileage, not redpoint pushing.",
         },
         {
             "week_number": 2,
-            "sessions": [
-                {
-                    "role": "Home/road",
-                    "description": "If home: taper - cut volume substantially, keep a little intensity. If traveling: continue weekend routes, push toward redpoint as comfort builds.",
-                },
-                {"role": "Rope day", "description": "Light."},
+            "targets": [
+                T("rope_day", 1, description="Light"),
+                T("power_endurance", 0, 1, "Optional, small"),
+                T("fingerboard", 0, 1, "Light or skip"),
+                PREHAB,
             ],
-            "fingerboard": {"description": "Light or skip"},
-            "prehab": {"description": "2x/wk - keep this up even while tapering/traveling"},
-            "notes": "Arrive at the goal trip fresh, not fried.",
+            "progression_rule": "No new progression.",
+            "notes": "Arrive at the trip fresh, not fried.",
         },
     ],
 }
@@ -420,14 +369,12 @@ CHECKPOINTS: list[tuple[date, str]] = [
 ]
 
 
-def _prescription(week: dict) -> dict:
-    return {
-        "sessions": week["sessions"],
-        "fingerboard": week.get("fingerboard", {}),
-        "prehab": week.get("prehab", {}),
-        "progression_rule": week.get("progression_rule", ""),
-        "notes": week.get("notes", ""),
-    }
+def _prescription(week: dict) -> Prescription:
+    return Prescription(
+        targets=[PlanTarget(**t) for t in week["targets"]],
+        progression_rule=week.get("progression_rule", ""),
+        notes=week.get("notes", ""),
+    )
 
 
 def seed(user_id: uuid.UUID) -> None:

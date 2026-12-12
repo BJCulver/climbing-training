@@ -5,6 +5,7 @@ serves "progression over time for one exercise" — the Dashboard query.
 """
 
 import uuid
+from datetime import date
 
 from boto3.dynamodb.conditions import Key
 
@@ -40,3 +41,19 @@ def list_for_user(user_id: uuid.UUID, exercise: str | None = None) -> list[Worko
             ScanIndexForward=False,
         )
     return [from_item(WorkoutEntry, i) for i in items]
+
+
+def list_for_session(user_id: uuid.UUID, session_id: uuid.UUID, day: date) -> list[WorkoutEntry]:
+    """A session's entries share its date, so this is one date-prefixed query, not a scan."""
+    items = query_all(
+        table("workout_entries"),
+        KeyConditionExpression=Key("user_id").eq(str(user_id))
+        & Key("date_sk").begins_with(f"{day.isoformat()}#"),
+    )
+    return [e for e in (from_item(WorkoutEntry, i) for i in items) if e.session_id == session_id]
+
+
+def delete(entry: WorkoutEntry) -> None:
+    table("workout_entries").delete_item(
+        Key={"user_id": str(entry.user_id), "date_sk": f"{entry.date.isoformat()}#{entry.entry_id}"}
+    )

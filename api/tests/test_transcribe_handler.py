@@ -1,6 +1,7 @@
 """The real start_transcribe handler against moto S3/Transcribe/DynamoDB."""
 
 import boto3
+import pytest
 
 from app.domain import AiStatus
 from app.repositories import sessions as sessions_repo
@@ -11,10 +12,11 @@ def _upload_event(bucket: str, key: str) -> dict:
     return {"Records": [{"s3": {"bucket": {"name": bucket}, "object": {"key": key}}}]}
 
 
-def test_handler_creates_session_and_starts_transcribe_job(sample_user, sample_schedule_week):
+@pytest.mark.parametrize("ext", ["webm", "m4a", "mp3"])
+def test_handler_creates_session_and_starts_transcribe_job(sample_user, sample_schedule_week, ext):
     s3 = boto3.client("s3", region_name="us-east-1")
     s3.create_bucket(Bucket="test-audio-bucket")
-    key = f"uploads/{sample_user.user_id}/2027-01-06/{'a' * 32}.webm"
+    key = f"uploads/{sample_user.user_id}/2027-01-06/{'a' * 32}.{ext}"
     s3.put_object(Bucket="test-audio-bucket", Key=key, Body=b"fake audio bytes")
 
     transcribe_module.handler(_upload_event("test-audio-bucket", key), None)
@@ -42,3 +44,11 @@ def test_upload_key_parsing_matches_the_convention():
     key = f"uploads/{user_id}/2027-03-15/abc.webm"
     assert str(transcribe_module.date_from_upload_key(key)) == "2027-03-15"
     assert str(transcribe_module.user_id_from_upload_key(key)) == user_id
+
+
+def test_media_format_comes_from_the_extension():
+    assert transcribe_module.media_format_for_key("s3://b/uploads/u/d/x.webm") == "webm"
+    assert transcribe_module.media_format_for_key("s3://b/uploads/u/d/x.m4a") == "mp4"
+    assert transcribe_module.media_format_for_key("s3://b/uploads/u/d/x.MP3") == "mp3"
+    with pytest.raises(ValueError):
+        transcribe_module.media_format_for_key("s3://b/uploads/u/d/x.bin")

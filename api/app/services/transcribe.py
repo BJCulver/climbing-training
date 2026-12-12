@@ -47,13 +47,25 @@ def user_id_from_upload_key(key: str) -> uuid.UUID:
     return uuid.UUID(user_id_str)
 
 
+# Transcribe needs the container format named explicitly; it comes from the
+# extension routers/uploads.py chose from the upload's content type.
+MEDIA_FORMAT_BY_EXTENSION = {"webm": "webm", "m4a": "mp4", "mp4": "mp4", "mp3": "mp3", "wav": "wav"}
+
+
+def media_format_for_key(key: str) -> str:
+    ext = key.rsplit(".", 1)[-1].lower()
+    if ext not in MEDIA_FORMAT_BY_EXTENSION:
+        raise ValueError(f"Unsupported audio format for Transcribe: {key}")
+    return MEDIA_FORMAT_BY_EXTENSION[ext]
+
+
 def start_transcription_job(
     transcribe_client: Any, *, job_name: str, media_s3_uri: str, output_bucket: str
 ) -> None:
     transcribe_client.start_transcription_job(
         TranscriptionJobName=job_name,
         Media={"MediaFileUri": media_s3_uri},
-        MediaFormat="webm",
+        MediaFormat=media_format_for_key(media_s3_uri),
         LanguageCode="en-US",
         OutputBucketName=output_bucket,
         OutputKey=f"transcripts/{job_name}.json",

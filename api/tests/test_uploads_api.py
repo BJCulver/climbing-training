@@ -14,8 +14,10 @@ def test_build_upload_key_matches_the_pipeline_convention(sample_user):
     assert key.endswith(".webm")
 
 
-def test_build_upload_key_maps_unknown_content_type_to_bin(sample_user):
-    assert build_upload_key(sample_user.user_id, "application/octet-stream").endswith(".bin")
+def test_build_upload_key_ignores_codec_parameters(sample_user):
+    """MediaRecorder reports 'audio/webm;codecs=opus'."""
+    assert build_upload_key(sample_user.user_id, "audio/webm;codecs=opus").endswith(".webm")
+    assert build_upload_key(sample_user.user_id, "audio/x-m4a").endswith(".m4a")
 
 
 @pytest.fixture()
@@ -40,3 +42,17 @@ def test_presign_upload_returns_a_url_and_matching_key(auth_client, sample_user,
 
 def test_presign_requires_authentication(client, override_settings):
     assert client.post("/uploads/presign", json={}).status_code == 401
+
+
+def test_presign_rejects_audio_transcribe_cant_read(auth_client, override_settings):
+    response = auth_client.post("/uploads/presign", json={"content_type": "application/pdf"})
+    assert response.status_code == 422
+
+
+def test_presign_uses_the_clients_date_not_the_servers(auth_client, sample_user, override_settings):
+    boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="test-audio-bucket")
+    response = auth_client.post(
+        "/uploads/presign",
+        json={"content_type": "audio/webm;codecs=opus", "session_date": "2027-01-06"},
+    )
+    assert response.json()["s3_key"].startswith(f"uploads/{sample_user.user_id}/2027-01-06/")

@@ -16,10 +16,11 @@ import logging
 from typing import Any
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
 from ..config import get_settings
-from ..domain import AiStatus, WorkoutEntry
+from ..domain import AiStatus, Session, WorkoutEntry
 from ..repositories import sessions as sessions_repo
 from ..repositories import workouts as workouts_repo
 from ..schemas import ExtractedSession
@@ -28,10 +29,18 @@ from .transcribe import session_id_from_job_name
 logger = logging.getLogger(__name__)
 
 EXTRACTION_SYSTEM_PROMPT = """\
-You extract structured climbing-training data from a spoken session log.
-Only use information actually present in the transcript — never invent
-numbers, exercises, or feelings the climber didn't mention. If something
-isn't mentioned, leave it null/empty rather than guessing.
+You extract structured climbing-training data from a spoken or written session log.
+Only use information actually present in the input — never invent numbers,
+exercises, or feelings the climber didn't mention. If something isn't
+mentioned, leave it null/empty rather than guessing.
+
+session_type is the main focus of the session; extra_types lists any other
+session types also done in it (e.g. a limit-bouldering session that also
+included fingerboarding and prehab). Don't repeat session_type in extra_types.
+
+For workout_entries.metrics, use snake_case keys with the unit in the name
+so entries are comparable over time: added_weight_lb, weight_lb,
+hang_duration_sec, reps, sets, duration_min, top_grade, attempts, edge_mm.
 """
 
 
@@ -78,6 +87,50 @@ def invoke_bedrock(bedrock_client: Any, *, model_id: str, transcript: str) -> st
     return response_body["content"][0]["text"]
 
 
+def draft_from_text(session: Session, text: str, bedrock_client: Any, model_id: str) -> Session:
+    """
+    Turn free text (a transcript or a pasted note) into a draft on `session`:
+    extracted fields + workout entries, ai_status ready_for_review — or
+    extraction_failed, keeping the text, if the model's output is unusable.
+    Shared by the Transcribe-completion Lambda and the paste-a-note endpoint.
+    """
+    session.raw_input_text = text
+    session.ai_processed = True
+    try:
+        extracted = parse_extraction_response(
+            invoke_bedrock(bedrock_client, model_id=model_id, transcript=text)
+        )
+    except (ExtractionParseError, ClientError, BotoCoreError):
+        # Bad model output *or* Bedrock itself unavailable (throttled, no
+        # model access, network): either way the user still has their text
+        # and can fill the draft in by hand on the Review page — never leave
+        # it stuck at "transcribing" or turn it into a 500.
+        logger.exception("Extraction failed for session %s", session.session_id)
+        session.ai_status = AiStatus.extraction_failed
+        return sessions_repo.put(session)
+
+    session.session_type = extracted.session_type
+    session.extra_types = extracted.extra_types
+    session.duration_min = extracted.duration_min
+    session.effort = extracted.effort
+    session.pain = extracted.pain
+    session.notes = extracted.notes
+    session.ai_status = AiStatus.ready_for_review
+
+    # Entries first, session status last: if this dies midway the session
+    # isn't left reading "ready" with entries missing.
+    for entry in extracted.workout_entries:
+        workouts_repo.put(
+            WorkoutEntry(
+                user_id=session.user_id,
+                session_id=session.session_id,
+                date=session.date,
+                **entry.model_dump(),
+            )
+        )
+    return sessions_repo.put(session)
+
+
 def handler(event: dict, _context: Any) -> None:
     settings = get_settings()
     s3_client = boto3.client("s3", region_name=settings.aws_region)
@@ -102,35 +155,5 @@ def handler(event: dict, _context: Any) -> None:
         Bucket=transcript_bucket, Key=f"transcripts/{job_name}.json"
     )
     transcribe_output = json.loads(transcript_obj["Body"].read())
-    session.raw_input_text = transcribe_output["results"]["transcripts"][0]["transcript"]
-
-    try:
-        raw_output = invoke_bedrock(
-            bedrock_client, model_id=settings.bedrock_model_id, transcript=session.raw_input_text
-        )
-        extracted = parse_extraction_response(raw_output)
-    except ExtractionParseError:
-        logger.exception("Extraction failed for session %s", session_id)
-        session.ai_status = AiStatus.extraction_failed
-        sessions_repo.put(session)
-        return
-
-    session.session_type = extracted.session_type
-    session.duration_min = extracted.duration_min
-    session.effort = extracted.effort
-    session.pain = extracted.pain
-    session.notes = extracted.notes
-    session.ai_status = AiStatus.ready_for_review
-
-    # Entries first, session status last: if this Lambda dies midway the
-    # session still reads "transcribing", not "ready" with missing entries.
-    for entry in extracted.workout_entries:
-        workouts_repo.put(
-            WorkoutEntry(
-                user_id=session.user_id,
-                session_id=session.session_id,
-                date=session.date,
-                **entry.model_dump(),
-            )
-        )
-    sessions_repo.put(session)
+    transcript = transcribe_output["results"]["transcripts"][0]["transcript"]
+    draft_from_text(session, transcript, bedrock_client, settings.bedrock_model_id)

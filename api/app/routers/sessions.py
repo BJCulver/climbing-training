@@ -1,29 +1,27 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+import boto3
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from ..auth import current_user
-from ..domain import Session, User
+from ..config import Settings, get_settings
+from ..domain import AiStatus, Session, User, WorkoutEntry
 from ..repositories import schedule as schedule_repo
 from ..repositories import sessions as sessions_repo
-from ..schemas import SessionCreate, SessionRead
+from ..repositories import workouts as workouts_repo
+from ..schemas import NoteCreate, SessionConfirm, SessionCreate, SessionRead, WorkoutEntryRead
+from ..services.extract import draft_from_text
+from ..services.transcribe import job_name_for_session
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 
-@router.post("", response_model=SessionRead, status_code=201)
-def create_session(body: SessionCreate, user: User = Depends(current_user)) -> Session:
-    week = schedule_repo.resolve_week(user.user_id, body.date)
-    session = Session(
-        user_id=user.user_id,
-        schedule_week_start=week.week_start_date if week else None,
-        **body.model_dump(),
-    )
-    return sessions_repo.put(session)
+def _week_start_for(user_id: uuid.UUID, day):
+    week = schedule_repo.resolve_week(user_id, day)
+    return week.week_start_date if week else None
 
 
-@router.get("/{session_id}", response_model=SessionRead)
-def get_session(session_id: uuid.UUID, user: User = Depends(current_user)) -> Session:
+def _owned_session(session_id: uuid.UUID, user: User) -> Session:
     session = sessions_repo.get(session_id)
     # 404 rather than 403 for someone else's session: don't confirm it exists.
     if session is None or session.user_id != user.user_id:
@@ -31,6 +29,100 @@ def get_session(session_id: uuid.UUID, user: User = Depends(current_user)) -> Se
     return session
 
 
+def get_bedrock_client(settings: Settings = Depends(get_settings)):
+    return boto3.client("bedrock-runtime", region_name=settings.aws_region)
+
+
+@router.post("", response_model=SessionRead, status_code=201)
+def create_session(body: SessionCreate, user: User = Depends(current_user)) -> Session:
+    session = Session(
+        user_id=user.user_id,
+        schedule_week_start=_week_start_for(user.user_id, body.date),
+        **body.model_dump(),
+    )
+    return sessions_repo.put(session)
+
+
+@router.post("/from-note", response_model=SessionRead, status_code=201)
+def create_from_note(
+    body: NoteCreate,
+    user: User = Depends(current_user),
+    settings: Settings = Depends(get_settings),
+    bedrock_client=Depends(get_bedrock_client),
+) -> Session:
+    """A pasted/typed note -> AI draft for review. Same extraction as voice memos, minus Transcribe."""
+    session = Session(
+        user_id=user.user_id,
+        date=body.date,
+        schedule_week_start=_week_start_for(user.user_id, body.date),
+        ai_status=AiStatus.transcribing,
+    )
+    return draft_from_text(session, body.text, bedrock_client, settings.bedrock_model_id)
+
+
+@router.get("/{session_id}", response_model=SessionRead)
+def get_session(session_id: uuid.UUID, user: User = Depends(current_user)) -> Session:
+    return _owned_session(session_id, user)
+
+
+@router.get("/{session_id}/workout-entries", response_model=list[WorkoutEntryRead])
+def get_session_entries(
+    session_id: uuid.UUID, user: User = Depends(current_user)
+) -> list[WorkoutEntry]:
+    session = _owned_session(session_id, user)
+    return workouts_repo.list_for_session(user.user_id, session.session_id, session.date)
+
+
 @router.get("", response_model=list[SessionRead])
-def list_sessions(user: User = Depends(current_user)) -> list[Session]:
-    return sessions_repo.list_for_user(user.user_id)
+def list_sessions(drafts: bool = False, user: User = Depends(current_user)) -> list[Session]:
+    """Confirmed/manual sessions by default; `?drafts=true` for AI drafts awaiting review."""
+    return [s for s in sessions_repo.list_for_user(user.user_id) if s.is_draft == drafts]
+
+
+@router.post("/{session_id}/confirm", response_model=SessionRead)
+def confirm_draft(
+    session_id: uuid.UUID, body: SessionConfirm, user: User = Depends(current_user)
+) -> Session:
+    """Accept a reviewed AI draft. The submitted entries replace the draft's entries."""
+    session = _owned_session(session_id, user)
+    if session.ai_status not in {AiStatus.ready_for_review, AiStatus.extraction_failed}:
+        raise HTTPException(status_code=409, detail=f"Session is {session.ai_status.value}")
+
+    for entry in workouts_repo.list_for_session(user.user_id, session.session_id, session.date):
+        workouts_repo.delete(entry)
+    for entry in body.workout_entries:
+        workouts_repo.put(
+            WorkoutEntry(
+                user_id=user.user_id,
+                session_id=session.session_id,
+                date=session.date,
+                **entry.model_dump(),
+            )
+        )
+
+    fields = body.model_dump(exclude={"workout_entries"})
+    confirmed = session.model_copy(update={**fields, "ai_status": AiStatus.confirmed})
+    return sessions_repo.put(confirmed)
+
+
+@router.delete("/{session_id}", status_code=204)
+def delete_session(
+    session_id: uuid.UUID,
+    user: User = Depends(current_user),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Discard a draft or delete a logged session — entries and any audio/transcript go too."""
+    session = _owned_session(session_id, user)
+    for entry in workouts_repo.list_for_session(user.user_id, session.session_id, session.date):
+        workouts_repo.delete(entry)
+
+    if session.raw_input_audio_s3_key and settings.audio_bucket:
+        s3 = boto3.client("s3", region_name=settings.aws_region)
+        for key in (
+            session.raw_input_audio_s3_key,
+            f"transcripts/{job_name_for_session(session.session_id)}.json",
+        ):
+            s3.delete_object(Bucket=settings.audio_bucket, Key=key)
+
+    sessions_repo.delete(session.session_id)
+    return Response(status_code=204)
