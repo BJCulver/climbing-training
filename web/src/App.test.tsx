@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { StrictMode } from 'react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -84,6 +85,28 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: /aerobic base/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
+  })
+
+  it('completes a login callback under StrictMode (effects run twice in dev)', async () => {
+    let exchanges = 0
+    sessionStorage.setItem('climbing.auth.pending', JSON.stringify({ verifier: 'v', state: 's2' }))
+    server.use(
+      http.post(`${config.domain}/oauth2/token`, () => {
+        exchanges += 1
+        return HttpResponse.json({ access_token: 'fresh', refresh_token: 'r', expires_in: 3600 })
+      }),
+    )
+    window.history.replaceState(null, '', '/callback?code=strict&state=s2')
+
+    render(
+      <StrictMode>
+        <App config={config} />
+      </StrictMode>,
+    )
+
+    expect(await screen.findByRole('heading', { name: /aerobic base/i })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(exchanges).toBe(1)
   })
 
   it('shows an error and stays signed out on a bad callback', async () => {

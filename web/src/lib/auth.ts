@@ -104,9 +104,27 @@ function loadTokens(): StoredTokens | null {
   return raw ? (JSON.parse(raw) as StoredTokens) : null
 }
 
+// One exchange per callback URL. React StrictMode (dev) runs effects twice;
+// without this the second run finds the one-time state already consumed and
+// reports a bogus failure even though the first run signed you in.
+const inFlightLogins = new Map<string, Promise<void>>()
+
 /** Handles Cognito's redirect back. Throws on a state mismatch or a failed exchange. */
-export async function completeLogin(config: AuthConfig, callbackUrl: string): Promise<void> {
+export function completeLogin(config: AuthConfig, callbackUrl: string): Promise<void> {
+  let pending = inFlightLogins.get(callbackUrl)
+  if (!pending) {
+    pending = exchangeCallback(config, callbackUrl)
+    inFlightLogins.set(callbackUrl, pending)
+  }
+  return pending
+}
+
+async function exchangeCallback(config: AuthConfig, callbackUrl: string): Promise<void> {
   const url = new URL(callbackUrl)
+  const cognitoError = url.searchParams.get('error')
+  if (cognitoError) {
+    throw new Error(url.searchParams.get('error_description') ?? cognitoError)
+  }
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state')
   const pendingRaw = sessionStorage.getItem(PENDING_KEY)

@@ -100,6 +100,24 @@ describe('completeLogin', () => {
     expect(tokenRequests).toHaveLength(0)
   })
 
+  it('exchanges the code only once when the callback is handled twice (React StrictMode)', async () => {
+    await startLogin()
+    const { state } = JSON.parse(sessionStorage.getItem('climbing.auth.pending')!)
+    mockTokenEndpoint({ access_token: 'access-1', refresh_token: 'r', expires_in: 3600 })
+    const url = `${config.redirectUri}?code=once&state=${state}`
+
+    await Promise.all([completeLogin(config, url), completeLogin(config, url)])
+
+    expect(tokenRequests).toHaveLength(1)
+    expect(await getAccessToken(config)).toBe('access-1')
+  })
+
+  it('surfaces an error Cognito sends back instead of a code', async () => {
+    await expect(
+      completeLogin(config, `${config.redirectUri}?error=access_denied&error_description=User+cancelled`),
+    ).rejects.toThrow('User cancelled')
+  })
+
   it('rejects a callback with no pending login', async () => {
     await expect(completeLogin(config, `${config.redirectUri}?code=c&state=s`)).rejects.toThrow(
       'Not a valid login callback',
