@@ -29,8 +29,8 @@ export interface SessionCreate {
 }
 
 export interface Session extends SessionCreate {
-  id: string
-  schedule_week_id: string | null
+  session_id: string
+  schedule_week_start: string | null
   ai_processed: boolean
   ai_status: string
 }

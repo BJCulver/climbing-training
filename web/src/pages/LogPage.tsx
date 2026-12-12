@@ -157,7 +157,7 @@ export function LogPage() {
         <h2>Recent sessions</h2>
         <ul>
           {sessions.map((session) => (
-            <li key={session.id}>
+            <li key={session.session_id}>
               {session.date} — {session.session_type ?? 'untyped'}
               {session.effort != null ? ` — effort ${session.effort}/10` : ''}
             </li>

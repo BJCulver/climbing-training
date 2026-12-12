@@ -12,7 +12,7 @@ describe('api client', () => {
 
   it('createSession posts the body and returns the created session', async () => {
     const session = await createSession('user-1', { date: '2027-01-06', effort: 7 })
-    expect(session.id).toBe('session-new')
+    expect(session.session_id).toBe('session-new')
     expect(session.effort).toBe(7)
   })
 

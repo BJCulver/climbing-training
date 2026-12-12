@@ -2,9 +2,9 @@ import { http, HttpResponse } from 'msw'
 import { API_BASE_URL } from '../lib/api'
 
 export const sampleSession = {
-  id: 'session-1',
+  session_id: 'session-1',
   date: '2027-01-06',
-  schedule_week_id: 'week-1',
+  schedule_week_start: '2027-01-04',
   session_type: 'aerobic_arc',
   duration_min: 30,
   effort: 4,
@@ -19,7 +19,7 @@ export const handlers = [
   http.post(`${API_BASE_URL}/sessions`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     return HttpResponse.json(
-      { ...sampleSession, ...body, id: 'session-new' },
+      { ...sampleSession, ...body, session_id: 'session-new' },
       { status: 201 },
     )
   }),

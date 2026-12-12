@@ -16,9 +16,18 @@ terraform plan   # review before every apply — infra changes aren't trivially 
 terraform apply
 ```
 
+## Seeding plan data
+
+After the first apply, once you have a user id: `cd api && .venv/bin/python -m scripts.seed_cycle_1 <user_id>` (see `api/README.md`).
+
 ## Deploying the API
 
-TODO once `api/` has a working Lambda package — build step, how it gets zipped/pushed, how Terraform picks up the artifact.
+```
+cd api && ./build.sh          # deps for the Lambda platform + app code -> api/build/
+cd ../infra/envs/dev && terraform apply
+```
+
+Terraform zips `api/build/` itself (`archive_file` in `infra/modules/api`) and redeploys all three Lambdas when the zip's hash changes. Run `build.sh` before every plan/apply that should ship API changes — otherwise Terraform deploys whatever stale `build/` is on disk.
 
 ## Deploying the web app
 
@@ -31,4 +40,4 @@ TODO once `web/` has a build — `vite build`, sync to the S3 frontend bucket, C
 
 ## Logs / alarms
 
-TODO once there's anything running — CloudWatch log group names, any alarms worth setting up (Lambda errors, RDS connections, Transcribe/Bedrock failures in the AI pipeline).
+TODO once there's anything running — CloudWatch log group names, any alarms worth setting up (Lambda errors, DynamoDB throttles, Transcribe/Bedrock failures in the AI pipeline).
