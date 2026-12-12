@@ -30,6 +30,7 @@ export const sampleWeek: WeekPlan = {
   week: {
     week_start_date: '2027-01-04',
     week_end_date: '2027-01-10',
+    block_template_id: 'tmpl-base',
     week_number: 2,
     label: 'Aerobic Base - Wk2 (Cycle 1)',
     notes: null,
@@ -110,6 +111,7 @@ export const handlers = [
     return HttpResponse.json({ entry_id: 'e-new', session_id: null, ...body }, { status: 201 })
   }),
   http.get(`${API_BASE_URL}/plan/week`, () => HttpResponse.json(sampleWeek)),
+  http.get(`${API_BASE_URL}/plan/weeks`, () => HttpResponse.json([pastWeek, sampleWeek])),
   http.get(`${API_BASE_URL}/plan/upcoming`, () => HttpResponse.json(null)),
   http.get(`${API_BASE_URL}/plan/history`, () => HttpResponse.json([sampleWeek, pastWeek])),
   http.get(`${API_BASE_URL}/benchmarks/checkpoints`, () =>

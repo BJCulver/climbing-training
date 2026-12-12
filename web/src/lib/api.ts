@@ -76,6 +76,7 @@ export interface WeekPlan {
   week: {
     week_start_date: string
     week_end_date: string
+    block_template_id: string
     week_number: number
     label: string
     notes: string | null
@@ -206,6 +207,19 @@ export const getWeekPlan = (today: string) => request<WeekPlan | null>(`/plan/we
 
 export const getUpcomingWeek = (today: string) =>
   request<WeekPlan | null>(`/plan/upcoming?today=${today}`)
+
+export const getAllWeeks = (today: string) => request<WeekPlan[]>(`/plan/weeks?today=${today}`)
+
+export const updateTarget = (
+  templateId: string,
+  weekNumber: number,
+  sessionType: SessionType,
+  value: { count: number; max_count: number | null },
+) =>
+  request<WeekPlan['prescription']>(
+    `/plan/templates/${templateId}/weeks/${weekNumber}/targets/${sessionType}`,
+    { method: 'PUT', body: JSON.stringify(value) },
+  )
 
 export const getPlanHistory = (today: string) =>
   request<WeekPlan[]>(`/plan/history?today=${today}`)

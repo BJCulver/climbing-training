@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { listDrafts, setAuthToken } from './lib/api'
 import {
   completeLogin,
@@ -64,7 +64,10 @@ export default function App({ config: configProp }: { config?: AuthConfig }) {
   }} />
 }
 
-type Tab = 'week' | 'log' | 'review' | 'tests'
+// The grid library is large; only load it when the Plan tab is opened.
+const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })))
+
+type Tab = 'week' | 'plan' | 'log' | 'review' | 'tests'
 
 function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>('week')
@@ -79,6 +82,7 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
 
   const tabs: [Tab, string][] = [
     ['week', 'This week'],
+    ['plan', 'Plan'],
     ['log', 'Log'],
     ['review', draftCount ? `Review (${draftCount})` : 'Review'],
     ['tests', 'Tests'],
@@ -97,6 +101,11 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
         </button>
       </nav>
       {tab === 'week' && <ThisWeekPage />}
+      {tab === 'plan' && (
+        <Suspense fallback={<p>Loading plan…</p>}>
+          <PlanPage />
+        </Suspense>
+      )}
       {tab === 'log' && <LogPage onDraftCreated={refreshDraftCount} />}
       {tab === 'review' && <ReviewPage onChange={refreshDraftCount} />}
       {tab === 'tests' && <TestsPage />}

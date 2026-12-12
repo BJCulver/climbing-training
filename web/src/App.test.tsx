@@ -65,6 +65,8 @@ describe('App', () => {
     const review = await screen.findByRole('button', { name: 'Review (1)' })
     await userEvent.click(review)
     expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Plan' }))
+    expect(await screen.findByRole('heading', { name: 'Plan' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Tests' }))
     expect(await screen.findByRole('heading', { name: /benchmark tests/i })).toBeInTheDocument()
   })

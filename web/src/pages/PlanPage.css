@@ -1,0 +1,8 @@
+.plan-grid { width: 100%; }
+.plan-cell-met { background: #d9f2d9; }
+.plan-cell-on_track { background: #f2f2f2; }
+.plan-cell-at_risk { background: #fff1c2; }
+.plan-cell-missed { background: #f8d4d4; }
+.plan-cell-over { background: #ffd8b0; }
+.plan-row-current { font-weight: 600; }
+.plan-legend span { display: inline-block; padding: 0 0.5em; margin-right: 0.5em; border-radius: 3px; }

@@ -1,0 +1,133 @@
+import {
+  CellStyleModule,
+  ClientSideRowModelModule,
+  ModuleRegistry,
+  RowStyleModule,
+  TextEditorModule,
+  TooltipModule,
+  themeQuartz,
+  type CellClassParams,
+  type CellEditRequestEvent,
+  type ColDef,
+  type RowClassParams,
+} from 'ag-grid-community'
+import { AgGridReact } from 'ag-grid-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { getAllWeeks, updateTarget, type SessionType } from '../lib/api'
+import { localDate } from '../lib/constants'
+import { PLAN_COLUMNS, buildRows, cellDisplay, parseTarget, type PlanRow } from '../lib/planGrid'
+import './PlanPage.css'
+
+// Only what this grid uses — AllCommunityModule roughly triples the bundle.
+ModuleRegistry.registerModules([
+  ClientSideRowModelModule,
+  TextEditorModule,
+  CellStyleModule,
+  RowStyleModule,
+  TooltipModule,
+])
+
+/**
+ * The whole cycle as a grid: one row per calendar week, one column per
+ * session type. Cells hold targets ("2", or "1–3" with a cap) and, once a
+ * week has started, what you actually did, colored by status. Editing a
+ * cell changes that template week's target.
+ */
+export function PlanPage() {
+  const [rows, setRows] = useState<PlanRow[] | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const load = useCallback(() => {
+    const today = localDate()
+    getAllWeeks(today)
+      .then((weeks) => setRows(buildRows(weeks, today)))
+      .catch((e: Error) => setMessage(`Couldn't load the plan: ${e.message}`))
+  }, [])
+
+  useEffect(load, [load])
+
+  const columnDefs = useMemo<ColDef<PlanRow>[]>(
+    () => [
+      {
+        headerName: 'Week',
+        field: 'label',
+        pinned: 'left',
+        width: 230,
+        tooltipValueGetter: (p) => p.data?.dates,
+      },
+      {
+        headerName: 'Shared',
+        width: 90,
+        valueGetter: (p) => (p.data?.sharedWith ? `+${p.data.sharedWith}` : ''),
+        headerTooltip: 'Other weeks using the same template week — editing changes them too',
+      },
+      ...PLAN_COLUMNS.map<ColDef<PlanRow>>(({ value, label }) => ({
+        headerName: label,
+        colId: value,
+        width: 120,
+        editable: true,
+        valueGetter: (p) => p.data?.cells[value]?.text ?? '',
+        valueFormatter: (p) => cellDisplay(p.data?.cells[value]),
+        cellClass: (p: CellClassParams<PlanRow>) => {
+          const status = p.data?.cells[value]?.status
+          return status ? `plan-cell-${status}` : ''
+        },
+      })),
+    ],
+    [],
+  )
+
+  // readOnlyEdit: the grid never mutates its own rows — it hands us the edit,
+  // we save it, then reload from the server (the source of truth).
+  async function onCellEditRequest(event: CellEditRequestEvent<PlanRow>) {
+    const row = event.data
+    const sessionType = event.colDef.colId as SessionType
+    const parsed = parseTarget(String(event.newValue ?? ''))
+    if (!parsed) {
+      setMessage(`"${event.newValue}" isn't a target — use a number like 2, or a range like 1-3.`)
+      return
+    }
+    try {
+      await updateTarget(row.templateId, row.weekNumber, sessionType, parsed)
+      setMessage(
+        row.sharedWith
+          ? `Saved — also applies to ${row.sharedWith} other ${row.block} week${row.sharedWith > 1 ? 's' : ''}.`
+          : 'Saved.',
+      )
+      load()
+    } catch (e) {
+      setMessage(`Couldn't save: ${(e as Error).message}`)
+    }
+  }
+
+  if (rows === null) return message ? <p role="alert">{message}</p> : <p>Loading plan…</p>
+
+  return (
+    <main>
+      <h1>Plan</h1>
+      <p className="plan-legend">
+        Targets per week; edit a cell to change it (<code>2</code>, or <code>1-3</code> for a cap).{' '}
+        <span className="plan-cell-met">done</span>
+        <span className="plan-cell-at_risk">behind</span>
+        <span className="plan-cell-missed">missed</span>
+        <span className="plan-cell-over">over cap</span>
+      </p>
+      {message && <p role="status">{message}</p>}
+      <div className="plan-grid">
+        <AgGridReact<PlanRow>
+          theme={themeQuartz}
+          rowData={rows}
+          columnDefs={columnDefs}
+          getRowId={(p) => p.data.id}
+          rowClassRules={{ 'plan-row-current': (p: RowClassParams<PlanRow>) => !!p.data?.current }}
+          readOnlyEdit
+          onCellEditRequest={onCellEditRequest}
+          domLayout="autoHeight"
+          suppressColumnVirtualisation
+          singleClickEdit
+          stopEditingWhenCellsLoseFocus
+        />
+      </div>
+    </main>
+  )
+}
