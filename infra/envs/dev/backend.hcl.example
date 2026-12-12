@@ -5,5 +5,5 @@
 bucket         = "REPLACE-with-bootstrap-output.state_bucket_name"
 key            = "climbing-app/dev/terraform.tfstate"
 region         = "us-east-1"
-dynamodb_table = "REPLACE-with-bootstrap-output.lock_table_name"
+use_lockfile   = true  # native S3 locking; the old DynamoDB lock table is deprecated
 encrypt        = true
