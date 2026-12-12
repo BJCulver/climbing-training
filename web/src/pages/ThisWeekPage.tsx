@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react'
+import { getPlanHistory, getWeekPlan, type TargetStatus, type WeekPlan, type WeekStatus } from '../lib/api'
+import { localDate } from '../lib/constants'
+
+const TARGET_STATUS_TEXT: Record<TargetStatus, string> = {
+  met: 'done',
+  on_track: 'to do',
+  at_risk: 'behind',
+  missed: 'missed',
+  over: 'over cap',
+}
+
+const WEEK_STATUS_TEXT: Record<WeekStatus, string> = {
+  met: 'All targets met',
+  on_track: 'On track',
+  behind: 'Behind',
+  missed: 'Missed targets',
+  over: 'Over a cap',
+}
+
+function TargetRow({ t }: { t: WeekPlan['adherence']['targets'][number] }) {
+  const goal = t.max_count != null && t.max_count !== t.target ? `${t.target}–${t.max_count}` : `${t.target}`
+  return (
+    <li data-status={t.status}>
+      <strong>{t.label}</strong> {t.done}/{goal} <em>({TARGET_STATUS_TEXT[t.status]})</em>
+      {t.description && <div>{t.description}</div>}
+    </li>
+  )
+}
+
+export function ThisWeekPage() {
+  const [week, setWeek] = useState<WeekPlan | null | undefined>(undefined)
+  const [history, setHistory] = useState<WeekPlan[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const today = localDate()
+    Promise.all([getWeekPlan(today), getPlanHistory(today)])
+      .then(([current, past]) => {
+        setWeek(current)
+        setHistory(past.filter((w) => w.week.week_start_date !== current?.week.week_start_date))
+      })
+      .catch((e: Error) => setError(e.message))
+  }, [])
+
+  if (error) return <p role="alert">Couldn't load your plan: {error}</p>
+  if (week === undefined) return <p>Loading plan…</p>
+
+  return (
+    <main>
+      {week === null ? (
+        <p>No plan scheduled for this week.</p>
+      ) : (
+        <section aria-label="This week">
+          <h1>{week.block_name} · week {week.week.week_number}</h1>
+          <p>
+            {week.week.week_start_date} – {week.week.week_end_date} ·{' '}
+            {week.adherence.days_left} day{week.adherence.days_left === 1 ? '' : 's'} left ·{' '}
+            <strong>{WEEK_STATUS_TEXT[week.adherence.status]}</strong>
+          </p>
+
+          {week.adherence.callouts.length > 0 && (
+            <ul aria-label="Deviations">
+              {week.adherence.callouts.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          )}
+
+          <h2>Targets</h2>
+          <ul aria-label="Targets">
+            {week.adherence.targets.map((t) => (
+              <TargetRow key={t.session_type} t={t} />
+            ))}
+          </ul>
+
+          {week.prescription.progression_rule && (
+            <p>
+              <strong>Progression:</strong> {week.prescription.progression_rule}
+            </p>
+          )}
+          {week.prescription.notes && <p>{week.prescription.notes}</p>}
+        </section>
+      )}
+
+      {history.length > 0 && (
+        <section aria-label="Past weeks">
+          <h2>Past weeks</h2>
+          <ul>
+            {history.map((w) => (
+              <li key={w.week.week_start_date}>
+                <strong>{w.week.label}</strong> — {WEEK_STATUS_TEXT[w.adherence.status]}
+                {w.adherence.callouts.length > 0 && <div>{w.adherence.callouts.join(' · ')}</div>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  )
+}

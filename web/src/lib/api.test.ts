@@ -58,7 +58,7 @@ describe('api client', () => {
     )
 
     const blob = new Blob(['fake audio'], { type: 'audio/webm' })
-    const key = await uploadAudio(blob)
+    const key = await uploadAudio(blob, '2027-01-06')
 
     expect(key).toBe('uploads/mock-user/2027-01-06/mock.webm')
     expect(putBody).toBeDefined()
@@ -70,12 +70,19 @@ describe('api client', () => {
         new HttpResponse(null, { status: 403 }),
       ),
     )
-    await expect(uploadAudio(new Blob(['x']))).rejects.toThrow('403')
+    await expect(uploadAudio(new Blob(['x']), '2027-01-06')).rejects.toThrow('403')
   })
 
   it('presignUpload sends the content type and returns the presigned fields', async () => {
-    const result = await presignUpload('audio/webm')
+    const result = await presignUpload('audio/webm', '2027-01-06')
     expect(result.s3_key).toContain('uploads/')
     expect(result.upload_url).toContain('s3.amazonaws.com')
+  })
+})
+
+describe('localDate', () => {
+  it('formats in local time, not UTC', async () => {
+    const { localDate } = await import('./constants')
+    expect(localDate(new Date(2027, 0, 6, 23, 30))).toBe('2027-01-06')
   })
 })

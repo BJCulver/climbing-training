@@ -1,0 +1,124 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { API_BASE_URL, type SessionConfirm } from '../lib/api'
+import { sampleDraft } from '../test/msw-handlers'
+import { server } from '../test/msw-server'
+import { metricsToText, textToMetrics } from '../lib/metricsText'
+import { ReviewPage } from './ReviewPage'
+
+describe('metrics text round trip', () => {
+  it('parses numbers as numbers and keeps text', () => {
+    expect(textToMetrics('top_grade=V6\nattempts=4\n\nbad line\nweight_lb=152.5')).toEqual({
+      top_grade: 'V6',
+      attempts: 4,
+      weight_lb: 152.5,
+    })
+    expect(textToMetrics(metricsToText({ a: 1, b: 'x' }))).toEqual({ a: 1, b: 'x' })
+  })
+})
+
+describe('ReviewPage', () => {
+  it('shows the draft with its transcript and extracted fields', async () => {
+    render(<ReviewPage />)
+    expect(await screen.findByText(sampleDraft.raw_input_text!)).toBeInTheDocument()
+    expect(screen.getByLabelText(/session type/i)).toHaveValue('limit_boulder')
+    expect(screen.getByLabelText(/effort/i)).toHaveValue(8)
+    expect(await screen.findByDisplayValue('limit boulder')).toBeInTheDocument()
+  })
+
+  it('confirms with the user’s edits and replaces the measurements', async () => {
+    let sent: SessionConfirm | null = null
+    server.use(
+      http.post(`${API_BASE_URL}/sessions/:id/confirm`, async ({ request }) => {
+        sent = (await request.json()) as SessionConfirm
+        return HttpResponse.json({ ...sampleDraft, ai_status: 'confirmed' })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await screen.findByDisplayValue('limit boulder')
+
+    const effort = screen.getByLabelText(/effort/i)
+    await user.clear(effort)
+    await user.type(effort, '7')
+    await user.click(screen.getByLabelText('Prehab'))
+    const metrics = screen.getByLabelText(/metrics/i)
+    await user.clear(metrics)
+    await user.type(metrics, 'top_grade=V6')
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(sent).not.toBeNull())
+    expect(sent!.effort).toBe(7)
+    expect(sent!.extra_types).toEqual(['prehab'])
+    expect(sent!.workout_entries).toEqual([{ exercise: 'limit boulder', metrics: { top_grade: 'V6' } }])
+  })
+
+  it('can add and remove measurements', async () => {
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await screen.findByDisplayValue('limit boulder')
+    await user.click(screen.getByRole('button', { name: 'Add measurement' }))
+    expect(screen.getAllByRole('group', { name: /measurement \d/i })).toHaveLength(2)
+    await user.click(screen.getAllByRole('button', { name: 'Remove measurement' })[0])
+    expect(screen.getAllByRole('group', { name: /measurement \d/i })).toHaveLength(1)
+  })
+
+  it('discards a draft and refreshes the list', async () => {
+    let deleted = ''
+    server.use(
+      http.delete(`${API_BASE_URL}/sessions/:id`, ({ params }) => {
+        deleted = params.id as string
+        server.use(http.get(`${API_BASE_URL}/sessions`, () => HttpResponse.json([])))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await user.click(await screen.findByRole('button', { name: 'Discard' }))
+    expect(await screen.findByText('Nothing to review.')).toBeInTheDocument()
+    expect(deleted).toBe('draft-1')
+  })
+
+  it('a still-transcribing draft can only be discarded', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, () =>
+        HttpResponse.json([{ ...sampleDraft, ai_status: 'transcribing', raw_input_text: null }]),
+      ),
+    )
+    render(<ReviewPage />)
+    expect(await screen.findByText(/still transcribing/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
+
+  it('explains a failed extraction', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, () =>
+        HttpResponse.json([{ ...sampleDraft, ai_status: 'extraction_failed', session_type: null }]),
+      ),
+    )
+    render(<ReviewPage />)
+    expect(await screen.findByRole('status')).toHaveTextContent(/fill it in below/i)
+  })
+
+  it('shows confirm errors', async () => {
+    server.use(
+      http.post(`${API_BASE_URL}/sessions/:id/confirm`, () => HttpResponse.json({}, { status: 409 })),
+    )
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('409')
+  })
+
+  it('shows discard errors', async () => {
+    server.use(
+      http.delete(`${API_BASE_URL}/sessions/:id`, () => HttpResponse.json({}, { status: 500 })),
+    )
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await user.click(await screen.findByRole('button', { name: 'Discard' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('500')
+  })
+})

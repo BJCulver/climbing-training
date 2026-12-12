@@ -21,17 +21,92 @@ export type SessionType =
 export interface SessionCreate {
   date: string
   session_type?: SessionType | null
+  extra_types?: SessionType[]
   duration_min?: number | null
   effort?: number | null
   pain?: number | null
   notes?: string | null
 }
 
+export type AiStatus = 'none' | 'transcribing' | 'ready_for_review' | 'confirmed' | 'extraction_failed'
+
 export interface Session extends SessionCreate {
   session_id: string
   schedule_week_start: string | null
+  extra_types: SessionType[]
+  raw_input_text: string | null
   ai_processed: boolean
-  ai_status: string
+  ai_status: AiStatus
+}
+
+export interface WorkoutEntryInput {
+  exercise: string
+  metrics: Record<string, number | string>
+  rpe?: number | null
+  notes?: string | null
+}
+
+export interface WorkoutEntry extends WorkoutEntryInput {
+  entry_id: string
+  date: string
+  session_id: string | null
+}
+
+export type TargetStatus = 'met' | 'on_track' | 'at_risk' | 'missed' | 'over'
+export type WeekStatus = 'met' | 'on_track' | 'behind' | 'missed' | 'over'
+
+export interface PlanTarget {
+  session_type: SessionType
+  count: number
+  max_count: number | null
+  description: string
+}
+
+export interface TargetProgress {
+  session_type: SessionType
+  label: string
+  target: number
+  max_count: number | null
+  done: number
+  status: TargetStatus
+  description: string
+}
+
+export interface WeekPlan {
+  week: {
+    week_start_date: string
+    week_end_date: string
+    week_number: number
+    label: string
+    notes: string | null
+  }
+  block_name: string
+  prescription: { targets: PlanTarget[]; progression_rule: string; notes: string }
+  adherence: {
+    days_left: number
+    complete: boolean
+    status: WeekStatus
+    targets: TargetProgress[]
+    unplanned: Partial<Record<SessionType, number>>
+    callouts: string[]
+  }
+}
+
+export interface TestCheckpoint {
+  checkpoint_id: string
+  planned_date: string
+  checkpoint_label: string
+  status: 'planned' | 'done'
+}
+
+export interface TestResult {
+  result_id: string
+  checkpoint_id: string
+  test_name: string
+  result: string | null
+  unit: string | null
+  notes: string | null
+  recorded_date: string | null
 }
 
 let authToken: string | null = null
@@ -41,6 +116,11 @@ export function setAuthToken(token: string | null): void {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init)
+  return response.json() as Promise<T>
+}
+
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
@@ -52,8 +132,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     throw new Error(`${init?.method ?? 'GET'} ${path} failed: ${response.status}`)
   }
-  return response.json() as Promise<T>
+  return response
 }
+
+const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 
 export function createSession(body: SessionCreate): Promise<Session> {
   return request<Session>('/sessions', {
@@ -71,16 +153,16 @@ export interface UploadUrlResponse {
   s3_key: string
 }
 
-export function presignUpload(contentType: string): Promise<UploadUrlResponse> {
-  return request<UploadUrlResponse>('/uploads/presign', {
-    method: 'POST',
-    body: JSON.stringify({ content_type: contentType }),
-  })
+export function presignUpload(contentType: string, sessionDate: string): Promise<UploadUrlResponse> {
+  return request<UploadUrlResponse>(
+    '/uploads/presign',
+    post({ content_type: contentType, session_date: sessionDate }),
+  )
 }
 
 /** Uploads a recorded blob via the presigned URL. Returns the S3 key it landed at. */
-export async function uploadAudio(blob: Blob): Promise<string> {
-  const { upload_url, s3_key } = await presignUpload(blob.type || 'audio/webm')
+export async function uploadAudio(blob: Blob, sessionDate: string): Promise<string> {
+  const { upload_url, s3_key } = await presignUpload(blob.type || 'audio/webm', sessionDate)
   const putResponse = await fetch(upload_url, {
     method: 'PUT',
     headers: { 'Content-Type': blob.type || 'audio/webm' },
@@ -91,3 +173,49 @@ export async function uploadAudio(blob: Blob): Promise<string> {
   }
   return s3_key
 }
+
+export const listDrafts = () => request<Session[]>('/sessions?drafts=true')
+
+export const getSessionEntries = (sessionId: string) =>
+  request<WorkoutEntry[]>(`/sessions/${sessionId}/workout-entries`)
+
+export interface SessionConfirm {
+  session_type: SessionType | null
+  extra_types: SessionType[]
+  duration_min: number | null
+  effort: number | null
+  pain: number | null
+  notes: string | null
+  workout_entries: WorkoutEntryInput[]
+}
+
+export const confirmDraft = (sessionId: string, body: SessionConfirm) =>
+  request<Session>(`/sessions/${sessionId}/confirm`, post(body))
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  await send(`/sessions/${sessionId}`, { method: 'DELETE' })
+}
+
+export const createFromNote = (date: string, text: string) =>
+  request<Session>('/sessions/from-note', post({ date, text }))
+
+export const createWorkoutEntry = (body: WorkoutEntryInput & { date: string }) =>
+  request<WorkoutEntry>('/workout-entries', post(body))
+
+export const getWeekPlan = (today: string) => request<WeekPlan | null>(`/plan/week?today=${today}`)
+
+export const getPlanHistory = (today: string) =>
+  request<WeekPlan[]>(`/plan/history?today=${today}`)
+
+export const listCheckpoints = () => request<TestCheckpoint[]>('/benchmarks/checkpoints')
+
+export const listResults = () => request<TestResult[]>('/benchmarks/results')
+
+export const recordResult = (body: {
+  checkpoint_id: string
+  test_name: string
+  result: string
+  unit: string
+  recorded_date: string
+  notes?: string | null
+}) => request<TestResult>('/benchmarks/results', post(body))

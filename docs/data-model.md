@@ -22,12 +22,14 @@ This is the reference for `api/app/repositories/*.py` — when they diverge, thi
 - **users**: `user_id, email, cognito_sub, created_at`
 - **cycles**: `user_id, cycle_id, label, start_date, end_date, notes`
 - **block_templates**: `user_id, template_id, name, source (hand_authored|ai_generated), status (active|proposed|archived), parent_template_id, weeks: [{week_number, prescription}]`
-  - `prescription`: `{sessions: [{role, description, progression_rule}], fingerboard: {...}, prehab: {...}, notes}` — unchanged from the relational version; this shape was already generic (see `docs/decisions/0007`), DynamoDB's native nested attributes just mean it no longer needs a JSONB workaround to store it.
+  - `prescription`: `{targets: [{session_type, count, max_count, description}], progression_rule, notes}`. A week is a set of **targets** — "this many sessions of this type, on whatever days suit" — deliberately with no day-of-week assignment. `max_count` is an optional cap worth flagging when exceeded (PE overtraining, anything in a deload). `api/app/services/adherence.py` compares a week's confirmed sessions against these to produce the "behind / missed / over cap / unplanned" callouts.
 - **schedule_weeks**: `user_id, week_start_date, week_end_date, cycle_id, block_template_id, week_number, label, notes`
-- **sessions**: `session_id, user_id, date, schedule_week_id, session_type, duration_min, effort, pain, notes, raw_input_text, raw_input_audio_s3_key, ai_processed, ai_status`
+- **sessions**: `session_id, user_id, date, schedule_week_start, session_type, extra_types, duration_min, effort, pain, notes, raw_input_text, raw_input_audio_s3_key, ai_processed, ai_status`
 - **workout_entries**: `user_id, entry_id, date, session_id, exercise, metrics: {...}, rpe, notes`
 - **test_checkpoints**: `user_id, checkpoint_id, cycle_id, planned_date, checkpoint_label, status (planned|done)`
 - **test_results**: `user_id, result_id, checkpoint_id, test_name, result, unit, notes, recorded_date`
+
+Sessions count toward plan targets via `session_type` plus `extra_types` ("also did" — one gym visit often covers limit bouldering, fingerboard and prehab). AI drafts (`ai_status` transcribing / ready_for_review / extraction_failed) don't count until confirmed.
 
 ## What changed vs. the RDS version
 

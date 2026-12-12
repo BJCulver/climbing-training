@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { API_BASE_URL } from '../lib/api'
 import { installMediaMocks } from '../test/media-mocks'
+import { sampleSession } from '../test/msw-handlers'
 import { server } from '../test/msw-server'
 import { LogPage } from './LogPage'
 
@@ -62,7 +64,7 @@ describe('LogPage', () => {
 
   it('shows an error if the audio upload fails', async () => {
     server.use(
-      http.post('http://localhost:8000/uploads/presign', () =>
+      http.post(`${API_BASE_URL}/uploads/presign`, () =>
         HttpResponse.json({}, { status: 500 }),
       ),
     )
@@ -75,5 +77,59 @@ describe('LogPage', () => {
     await user.click(await screen.findByRole('button', { name: /stop recording/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/upload failed/i)
+  })
+
+  it('sends "also did" types with the session', async () => {
+    let sent: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API_BASE_URL}/sessions`, async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ ...sent, session_id: 'x', extra_types: sent.extra_types }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+    await user.selectOptions(screen.getByLabelText(/session type/i), 'limit_boulder')
+    await user.click(screen.getByLabelText('Fingerboard'))
+    await user.click(screen.getByLabelText('Prehab'))
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+    await vi.waitFor(() => expect(sent).not.toBeNull())
+    expect(sent!.session_type).toBe('limit_boulder')
+    expect(sent!.extra_types).toEqual(['fingerboard', 'prehab'])
+  })
+
+  it('turns a pasted note into a draft and notifies the app', async () => {
+    const onDraftCreated = vi.fn()
+    const user = userEvent.setup()
+    render(<LogPage onDraftCreated={onDraftCreated} />)
+    await screen.findByText(/2027-01-06/)
+    const button = screen.getByRole('button', { name: /turn into a draft/i })
+    expect(button).toBeDisabled()
+    await user.type(screen.getByLabelText(/^note$/i), '40 min ARC then prehab')
+    await user.click(button)
+    expect(await screen.findByText(/draft ready/i)).toBeInTheDocument()
+    expect(onDraftCreated).toHaveBeenCalled()
+    expect(screen.getByLabelText(/^note$/i)).toHaveValue('')
+  })
+
+  it('shows an error if the note fails', async () => {
+    server.use(http.post(`${API_BASE_URL}/sessions/from-note`, () => HttpResponse.json({}, { status: 500 })))
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+    await user.type(screen.getByLabelText(/^note$/i), 'x')
+    await user.click(screen.getByRole('button', { name: /turn into a draft/i }))
+    expect(await screen.findByText(/couldn't process the note/i)).toBeInTheDocument()
+  })
+
+  it('lists sessions with friendly labels and also-did types', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, () =>
+        HttpResponse.json([{ ...sampleSession, session_type: 'limit_boulder', extra_types: ['prehab'] }]),
+      ),
+    )
+    render(<LogPage />)
+    expect(await screen.findByText(/Limit boulder \+ Prehab/)).toBeInTheDocument()
   })
 })

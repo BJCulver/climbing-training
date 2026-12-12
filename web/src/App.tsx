@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { setAuthToken } from './lib/api'
+import { listDrafts, setAuthToken } from './lib/api'
 import {
   completeLogin,
   configFromEnv,
@@ -9,6 +9,9 @@ import {
   type AuthConfig,
 } from './lib/auth'
 import { LogPage } from './pages/LogPage'
+import { ReviewPage } from './pages/ReviewPage'
+import { TestsPage } from './pages/TestsPage'
+import { ThisWeekPage } from './pages/ThisWeekPage'
 
 type AuthState = { status: 'loading' } | { status: 'signed-out'; error?: string } | { status: 'signed-in' }
 
@@ -55,18 +58,48 @@ export default function App({ config: configProp }: { config?: AuthConfig }) {
     )
   }
 
+  return <SignedInApp onSignOut={() => {
+    setAuthToken(null)
+    logout(config)
+  }} />
+}
+
+type Tab = 'week' | 'log' | 'review' | 'tests'
+
+function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
+  const [tab, setTab] = useState<Tab>('week')
+  const [draftCount, setDraftCount] = useState(0)
+
+  const refreshDraftCount = () => {
+    listDrafts()
+      .then((d) => setDraftCount(d.length))
+      .catch(() => {})
+  }
+  useEffect(refreshDraftCount, [])
+
+  const tabs: [Tab, string][] = [
+    ['week', 'This week'],
+    ['log', 'Log'],
+    ['review', draftCount ? `Review (${draftCount})` : 'Review'],
+    ['tests', 'Tests'],
+  ]
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => {
-          setAuthToken(null)
-          logout(config)
-        }}
-      >
-        Sign out
-      </button>
-      <LogPage />
+      <nav aria-label="Sections">
+        {tabs.map(([key, label]) => (
+          <button key={key} type="button" aria-current={tab === key} onClick={() => setTab(key)}>
+            {label}
+          </button>
+        ))}
+        <button type="button" onClick={onSignOut}>
+          Sign out
+        </button>
+      </nav>
+      {tab === 'week' && <ThisWeekPage />}
+      {tab === 'log' && <LogPage onDraftCreated={refreshDraftCount} />}
+      {tab === 'review' && <ReviewPage onChange={refreshDraftCount} />}
+      {tab === 'tests' && <TestsPage />}
     </>
   )
 }

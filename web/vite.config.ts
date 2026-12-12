@@ -30,6 +30,12 @@ export default defineConfig({
     }),
   ],
   test: {
+    // Pinned so tests never pick up a developer's .env.local (e.g. the live API URL).
+    env: {
+      VITE_API_BASE_URL: 'http://localhost:8000',
+      VITE_COGNITO_DOMAIN: '',
+      VITE_COGNITO_CLIENT_ID: '',
+    },
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],

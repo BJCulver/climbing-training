@@ -1,33 +1,29 @@
 import { useEffect, useState } from 'react'
+import { AlsoDidPicker } from '../components/TypePicker'
+import { MeasurementForm } from '../components/MeasurementForm'
 import {
+  createFromNote,
   createSession,
   listSessions,
   uploadAudio,
   type Session,
   type SessionType,
 } from '../lib/api'
+import { SESSION_TYPES, localDate, sessionTypeLabel } from '../lib/constants'
 import { VoiceRecorder } from '../lib/recorder'
 
-const SESSION_TYPES: SessionType[] = [
-  'aerobic_arc',
-  'rope_day',
-  'limit_boulder',
-  'strength_board',
-  'power_endurance',
-  'fingerboard',
-  'prehab',
-  'rest',
-  'other',
-]
-
-export function LogPage() {
+export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   const [sessions, setSessions] = useState<Session[]>([])
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
+  // Local date, not toISOString() (UTC) — an evening session would default to tomorrow.
+  const [date, setDate] = useState(localDate)
   const [sessionType, setSessionType] = useState<SessionType>('aerobic_arc')
+  const [extraTypes, setExtraTypes] = useState<SessionType[]>([])
   const [duration, setDuration] = useState('')
   const [effort, setEffort] = useState('')
   const [pain, setPain] = useState('')
   const [notes, setNotes] = useState('')
+  const [note, setNote] = useState('')
+  const [noteStatus, setNoteStatus] = useState<'idle' | 'working' | 'drafted' | 'error'>('idle')
   const [recorder, setRecorder] = useState<VoiceRecorder | null>(null)
   const [recordingStatus, setRecordingStatus] = useState<
     'idle' | 'recording' | 'uploading' | 'uploaded' | 'error'
@@ -46,11 +42,13 @@ export function LogPage() {
     await createSession({
       date,
       session_type: sessionType,
+      extra_types: extraTypes.filter((t) => t !== sessionType),
       duration_min: duration ? Number(duration) : null,
       effort: effort ? Number(effort) : null,
       pain: pain ? Number(pain) : null,
       notes: notes || null,
     })
+    setExtraTypes([])
     setDuration('')
     setEffort('')
     setPain('')
@@ -58,12 +56,25 @@ export function LogPage() {
     await refresh()
   }
 
+  async function handleNote(event: React.FormEvent) {
+    event.preventDefault()
+    setNoteStatus('working')
+    try {
+      await createFromNote(date, note)
+      setNote('')
+      setNoteStatus('drafted')
+      onDraftCreated?.()
+    } catch {
+      setNoteStatus('error')
+    }
+  }
+
   async function handleRecordToggle() {
     if (recordingStatus === 'recording' && recorder) {
       const blob = await recorder.stop()
       setRecordingStatus('uploading')
       try {
-        await uploadAudio(blob)
+        await uploadAudio(blob, date)
         setRecordingStatus('uploaded')
       } catch {
         setRecordingStatus('error')
@@ -81,7 +92,7 @@ export function LogPage() {
     <main>
       <h1>Log a session</h1>
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} aria-label="Log a session">
         <label>
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -90,44 +101,29 @@ export function LogPage() {
         <label>
           Session type
           <select value={sessionType} onChange={(e) => setSessionType(e.target.value as SessionType)}>
-            {SESSION_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
+            {SESSION_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
               </option>
             ))}
           </select>
         </label>
 
+        <AlsoDidPicker primary={sessionType} value={extraTypes} onChange={setExtraTypes} />
+
         <label>
           Duration (min)
-          <input
-            type="number"
-            min={0}
-            value={duration}
-            onChange={(e) => setDuration(e.target.value)}
-          />
+          <input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} />
         </label>
 
         <label>
           Effort (1-10)
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={effort}
-            onChange={(e) => setEffort(e.target.value)}
-          />
+          <input type="number" min={1} max={10} value={effort} onChange={(e) => setEffort(e.target.value)} />
         </label>
 
         <label>
           Pain (0-10)
-          <input
-            type="number"
-            min={0}
-            max={10}
-            value={pain}
-            onChange={(e) => setPain(e.target.value)}
-          />
+          <input type="number" min={0} max={10} value={pain} onChange={(e) => setPain(e.target.value)} />
         </label>
 
         <label>
@@ -138,23 +134,45 @@ export function LogPage() {
         <button type="submit">Log session</button>
       </form>
 
-      <section>
+      <section aria-label="Quick capture">
+        <h2>Or just tell it what you did</h2>
+        <form onSubmit={handleNote} aria-label="Paste a note">
+          <label>
+            Note
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. 40 min ARC on the footboard, then prehab. Wrist felt fine."
+            />
+          </label>
+          <button type="submit" disabled={!note.trim() || noteStatus === 'working'}>
+            Turn into a draft
+          </button>
+        </form>
+        {noteStatus === 'working' && <p>Reading your note…</p>}
+        {noteStatus === 'drafted' && <p>Draft ready — check it in Review.</p>}
+        {noteStatus === 'error' && <p role="alert">Couldn't process the note — try again.</p>}
+
         <button type="button" onClick={handleRecordToggle}>
           {recordingStatus === 'recording' ? 'Stop recording' : 'Record a voice note'}
         </button>
         {recordingStatus === 'uploading' && <p>Uploading…</p>}
         {recordingStatus === 'uploaded' && (
-          <p>Uploaded — it'll show up here once it's transcribed and reviewed.</p>
+          <p>Uploaded — it'll appear in Review once it's transcribed.</p>
         )}
         {recordingStatus === 'error' && <p role="alert">Upload failed — try again.</p>}
       </section>
+
+      <MeasurementForm />
 
       <section>
         <h2>Recent sessions</h2>
         <ul>
           {sessions.map((session) => (
             <li key={session.session_id}>
-              {session.date} — {session.session_type ?? 'untyped'}
+              {session.date} — {sessionTypeLabel(session.session_type)}
+              {session.extra_types.length > 0 &&
+                ` + ${session.extra_types.map(sessionTypeLabel).join(', ')}`}
               {session.effort != null ? ` — effort ${session.effort}/10` : ''}
             </li>
           ))}

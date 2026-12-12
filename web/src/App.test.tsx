@@ -51,8 +51,21 @@ describe('App', () => {
     signIn()
     render(<App config={config} />)
 
+    // Lands on This week; the Log tab shows the log page.
+    expect(await screen.findByRole('heading', { name: /aerobic base · week 2/i })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Log' }))
     expect(await screen.findByRole('heading', { name: /log a session/i })).toBeInTheDocument()
     await vi.waitFor(() => expect(authHeader).toBe('Bearer tok'))
+  })
+
+  it('shows how many drafts are waiting and switches tabs', async () => {
+    signIn()
+    render(<App config={config} />)
+    const review = await screen.findByRole('button', { name: 'Review (1)' })
+    await userEvent.click(review)
+    expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tests' }))
+    expect(await screen.findByRole('heading', { name: /benchmark tests/i })).toBeInTheDocument()
   })
 
   it('completes a login callback, then lands on the log page at /', async () => {
@@ -69,7 +82,7 @@ describe('App', () => {
 
     render(<App config={config} />)
 
-    expect(await screen.findByRole('heading', { name: /log a session/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /aerobic base/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
   })
 
