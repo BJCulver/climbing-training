@@ -46,6 +46,20 @@ describe('PlanPage', () => {
     expect(screen.getByText('1 / 1–2')).toBeInTheDocument()
   })
 
+  it('keeps weeks in calendar order — clicking a header does not sort', async () => {
+    serveWeeks([startedWeek, deload('2099-01-25')])
+    render(<PlanPage />)
+    await screen.findByText('Base 2')
+    const order = () =>
+      [...document.querySelectorAll('.ag-pinned-left-cols-container .ag-row')].map((r) => r.textContent)
+    const before = order()
+    const header = screen.getByRole('columnheader', { name: 'Week' })
+    await userEvent.click(header)
+    await userEvent.click(header)
+    expect(order()).toEqual(before)
+    expect(header).not.toHaveAttribute('aria-sort')
+  })
+
   it('colors started cells by status', async () => {
     serveWeeks([startedWeek])
     render(<PlanPage />)

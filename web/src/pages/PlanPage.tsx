@@ -128,6 +128,8 @@ export function PlanPage() {
           theme={themeQuartz}
           rowData={rows}
           columnDefs={columnDefs}
+          // Rows are a calendar; sorting by a column would only scramble the weeks.
+          defaultColDef={{ sortable: false }}
           getRowId={(p) => p.data.id}
           rowClassRules={{ 'plan-row-current': (p: RowClassParams<PlanRow>) => !!p.data?.current }}
           readOnlyEdit
