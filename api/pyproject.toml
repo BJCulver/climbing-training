@@ -1,0 +1,22 @@
+[project]
+name = "climbing-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "eval: calls a real Bedrock model; costs money, non-deterministic, excluded from the default run",
+]
+addopts = "-m 'not eval' --cov=app --cov-report=term-missing --cov-fail-under=85"
+
+[tool.coverage.run]
+source = ["app"]
+# Lambda handlers in services/transcribe.py and services/extract.py are
+# exercised with moto-mocked AWS (no real network/API calls) and count
+# toward coverage normally. Only @pytest.mark.eval tests (which call a
+# real Bedrock model) are excluded from the default run/coverage gate.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

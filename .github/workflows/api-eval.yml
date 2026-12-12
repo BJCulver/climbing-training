@@ -1,0 +1,35 @@
+name: api-eval
+
+# Runs the @pytest.mark.eval suite — real Bedrock calls, costs money,
+# non-deterministic. Manual trigger only, never blocks a PR. Needs AWS
+# credentials configured as repo/environment secrets before this can
+# actually run (not set up yet — see docs/runbook.md).
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          python-version: "3.12"
+
+      - run: uv venv .venv && uv pip install -r requirements-dev.txt --python .venv/bin/python
+
+      # TODO: configure AWS credentials (OIDC role recommended over
+      # long-lived keys) once this repo has them, then uncomment:
+      # - uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.EVAL_AWS_ROLE_ARN }}
+      #     aws-region: us-east-1
+
+      - name: Run eval suite
+        run: .venv/bin/python -m pytest -m eval --no-cov

@@ -1,0 +1,131 @@
+"""Pydantic request/response schemas — the API's actual contract."""
+
+import uuid
+from datetime import date
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .models import AiStatus, CheckpointStatus, SessionType
+
+
+class SessionCreate(BaseModel):
+    date: date
+    session_type: SessionType | None = None
+    duration_min: int | None = Field(default=None, ge=0)
+    effort: int | None = Field(default=None, ge=1, le=10)
+    pain: int | None = Field(default=None, ge=0, le=10)
+    notes: str | None = None
+
+
+class SessionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    date: date
+    schedule_week_id: uuid.UUID | None
+    session_type: SessionType | None
+    duration_min: int | None
+    effort: int | None
+    pain: int | None
+    notes: str | None
+    ai_processed: bool
+    ai_status: AiStatus
+
+
+class WorkoutEntryCreate(BaseModel):
+    date: date
+    session_id: uuid.UUID | None = None
+    exercise: str
+    metrics: dict = Field(default_factory=dict)
+    rpe: int | None = Field(default=None, ge=1, le=10)
+    notes: str | None = None
+
+
+class WorkoutEntryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    date: date
+    session_id: uuid.UUID | None
+    exercise: str
+    metrics: dict
+    rpe: int | None
+    notes: str | None
+
+
+class ScheduleWeekRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    cycle_id: uuid.UUID
+    week_start_date: date
+    week_end_date: date
+    block_template_id: uuid.UUID
+    week_number: int
+    label: str
+    notes: str | None
+
+
+class TestResultCreate(BaseModel):
+    checkpoint_id: uuid.UUID
+    test_name: str
+    result: str | None = None
+    unit: str | None = None
+    notes: str | None = None
+    recorded_date: date | None = None
+
+
+class TestResultRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    checkpoint_id: uuid.UUID
+    test_name: str
+    result: str | None
+    unit: str | None
+    notes: str | None
+    recorded_date: date | None
+
+
+class TestCheckpointRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    cycle_id: uuid.UUID
+    planned_date: date
+    checkpoint_label: str
+    status: CheckpointStatus
+
+
+class UploadUrlRequest(BaseModel):
+    content_type: str = Field(default="audio/webm")
+
+
+class UploadUrlResponse(BaseModel):
+    upload_url: str
+    s3_key: str
+
+
+class ExtractedWorkoutEntry(BaseModel):
+    """One exercise entry as extracted from a transcript by Bedrock."""
+
+    exercise: str
+    metrics: dict = Field(default_factory=dict)
+    rpe: int | None = Field(default=None, ge=1, le=10)
+    notes: str | None = None
+
+
+class ExtractedSession(BaseModel):
+    """
+    The structured shape the Bedrock extraction prompt must fill in.
+    This is also the schema `parse_extraction_response` validates
+    against — if the model's output doesn't fit this, extraction is
+    treated as failed rather than silently writing something wrong.
+    """
+
+    session_type: SessionType | None = None
+    duration_min: int | None = Field(default=None, ge=0)
+    effort: int | None = Field(default=None, ge=1, le=10)
+    pain: int | None = Field(default=None, ge=0, le=10)
+    notes: str | None = None
+    workout_entries: list[ExtractedWorkoutEntry] = Field(default_factory=list)

@@ -1,0 +1,21 @@
+from fastapi import FastAPI
+from mangum import Mangum
+
+from .routers import benchmarks, schedule, sessions, uploads, workouts
+
+app = FastAPI(title="Climbing Training API")
+
+app.include_router(sessions.router)
+app.include_router(workouts.router)
+app.include_router(schedule.router)
+app.include_router(benchmarks.router)
+app.include_router(uploads.router)
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+# Lambda entry point (infra/modules/api sets handler = "app.main.handler").
+handler = Mangum(app)
