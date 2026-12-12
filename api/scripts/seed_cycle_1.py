@@ -8,7 +8,7 @@ Templates library, the Schedule mapping calendar weeks to those
 templates, and the Test Schedule checkpoints. Idempotent — matched by
 name/label, so re-running updates rather than duplicates.
 
-Run once a real DB + user exist:
+Run once the tables + a user exist:
     python -m scripts.seed_cycle_1 <user_id>
 """
 
@@ -16,11 +16,10 @@ import sys
 import uuid
 from datetime import date
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session as DbSession
-
-from app.db import get_session_factory
-from app.models import BlockTemplate, BlockTemplateWeek, Cycle, ScheduleWeek, TestCheckpoint
+from app.domain import BlockTemplate, Cycle, ScheduleWeek, TemplateWeek, TestCheckpoint
+from app.repositories import benchmarks as benchmarks_repo
+from app.repositories import plans as plans_repo
+from app.repositories import schedule as schedule_repo
 
 # --- Block Templates -------------------------------------------------
 # Each week's `prescription` is {"sessions": [...], "fingerboard": {...},
@@ -421,28 +420,8 @@ CHECKPOINTS: list[tuple[date, str]] = [
 ]
 
 
-def _get_or_create_template(db: DbSession, user_id: uuid.UUID, name: str) -> BlockTemplate:
-    existing = db.execute(
-        select(BlockTemplate).where(BlockTemplate.user_id == user_id, BlockTemplate.name == name)
-    ).scalar_one_or_none()
-    if existing:
-        return existing
-    template = BlockTemplate(user_id=user_id, name=name)
-    db.add(template)
-    db.flush()
-    return template
-
-
-def _upsert_week(db: DbSession, template: BlockTemplate, week: dict) -> None:
-    week_number = week["week_number"]
-    existing = db.execute(
-        select(BlockTemplateWeek).where(
-            BlockTemplateWeek.block_template_id == template.id,
-            BlockTemplateWeek.week_number == week_number,
-        )
-    ).scalar_one_or_none()
-
-    prescription = {
+def _prescription(week: dict) -> dict:
+    return {
         "sessions": week["sessions"],
         "fingerboard": week.get("fingerboard", {}),
         "prehab": week.get("prehab", {}),
@@ -450,103 +429,71 @@ def _upsert_week(db: DbSession, template: BlockTemplate, week: dict) -> None:
         "notes": week.get("notes", ""),
     }
 
-    if existing:
-        existing.prescription = prescription
-    else:
-        db.add(
-            BlockTemplateWeek(
-                block_template_id=template.id,
+
+def seed(user_id: uuid.UUID) -> None:
+    """Idempotent: existing templates/cycle/checkpoints are matched by name/label and
+    overwritten in place (same ids), schedule weeks by their (user, start date) key."""
+    templates_by_name: dict[str, BlockTemplate] = {}
+    for name, weeks in TEMPLATES.items():
+        existing = plans_repo.find_template_by_name(user_id, name)
+        template = BlockTemplate(
+            user_id=user_id,
+            name=name,
+            weeks=[
+                TemplateWeek(week_number=w["week_number"], prescription=_prescription(w))
+                for w in weeks
+            ],
+            **({"template_id": existing.template_id} if existing else {}),
+        )
+        templates_by_name[name] = plans_repo.put_template(template)
+
+    existing_cycle = plans_repo.find_cycle_by_label(user_id, CYCLE_LABEL)
+    cycle = plans_repo.put_cycle(
+        Cycle(
+            user_id=user_id,
+            label=CYCLE_LABEL,
+            start_date=CYCLE_START,
+            end_date=CYCLE_END,
+            **({"cycle_id": existing_cycle.cycle_id} if existing_cycle else {}),
+        )
+    )
+
+    for week_start, week_end, template_name, week_number, label, notes in SCHEDULE:
+        schedule_repo.put_week(
+            ScheduleWeek(
+                user_id=user_id,
+                week_start_date=week_start,
+                week_end_date=week_end,
+                cycle_id=cycle.cycle_id,
+                block_template_id=templates_by_name[template_name].template_id,
                 week_number=week_number,
-                prescription=prescription,
+                label=label,
+                notes=notes or None,
             )
         )
 
-
-def _get_or_create_cycle(db: DbSession, user_id: uuid.UUID) -> Cycle:
-    existing = db.execute(
-        select(Cycle).where(Cycle.user_id == user_id, Cycle.label == CYCLE_LABEL)
-    ).scalar_one_or_none()
-    if existing:
-        return existing
-    cycle = Cycle(user_id=user_id, label=CYCLE_LABEL, start_date=CYCLE_START, end_date=CYCLE_END)
-    db.add(cycle)
-    db.flush()
-    return cycle
-
-
-def seed(db: DbSession, user_id: uuid.UUID) -> None:
-    templates_by_name = {}
-    for name, weeks in TEMPLATES.items():
-        template = _get_or_create_template(db, user_id, name)
-        templates_by_name[name] = template
-        for week in weeks:
-            _upsert_week(db, template, week)
-
-    cycle = _get_or_create_cycle(db, user_id)
-
-    for week_start, week_end, template_name, week_number, label, notes in SCHEDULE:
-        existing = db.execute(
-            select(ScheduleWeek).where(
-                ScheduleWeek.user_id == user_id,
-                ScheduleWeek.cycle_id == cycle.id,
-                ScheduleWeek.week_start_date == week_start,
-            )
-        ).scalar_one_or_none()
-        template = templates_by_name[template_name]
-        if existing:
-            existing.week_end_date = week_end
-            existing.block_template_id = template.id
-            existing.week_number = week_number
-            existing.label = label
-            existing.notes = notes
-        else:
-            db.add(
-                ScheduleWeek(
-                    user_id=user_id,
-                    cycle_id=cycle.id,
-                    week_start_date=week_start,
-                    week_end_date=week_end,
-                    block_template_id=template.id,
-                    week_number=week_number,
-                    label=label,
-                    notes=notes,
-                )
-            )
-
+    existing_checkpoints = {
+        c.checkpoint_label: c for c in benchmarks_repo.list_checkpoints(user_id)
+    }
     for planned_date, checkpoint_label in CHECKPOINTS:
-        existing = db.execute(
-            select(TestCheckpoint).where(
-                TestCheckpoint.user_id == user_id,
-                TestCheckpoint.cycle_id == cycle.id,
-                TestCheckpoint.checkpoint_label == checkpoint_label,
-            )
-        ).scalar_one_or_none()
-        if not existing:
-            db.add(
+        if checkpoint_label not in existing_checkpoints:
+            benchmarks_repo.put_checkpoint(
                 TestCheckpoint(
                     user_id=user_id,
-                    cycle_id=cycle.id,
+                    cycle_id=cycle.cycle_id,
                     planned_date=planned_date,
                     checkpoint_label=checkpoint_label,
                 )
             )
-
-    db.commit()
 
 
 def main() -> None:
     if len(sys.argv) != 2:
         print("Usage: python -m scripts.seed_cycle_1 <user_id>", file=sys.stderr)
         sys.exit(1)
-
     user_id = uuid.UUID(sys.argv[1])
-    session_local = get_session_factory()
-    db = session_local()
-    try:
-        seed(db, user_id)
-        print(f"Seeded Cycle 1 for user {user_id}")
-    finally:
-        db.close()
+    seed(user_id)
+    print(f"Seeded Cycle 1 for user {user_id}")
 
 
 if __name__ == "__main__":

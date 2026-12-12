@@ -13,7 +13,7 @@ This is the reference for `api/app/repositories/*.py` — when they diverge, thi
 | `block_templates` | PK `user_id` · SK `template_id` | List/get templates for a user. `weeks` is a nested list attribute (`[{week_number, prescription}, ...]`) — weeks are never read independently of their template, so there's no separate table for them (see below). |
 | `schedule_weeks` | PK `user_id` · SK `week_start_date` (ISO string) | "Which week covers date X" — query PK=user_id, SK ≤ X, descending, limit 1, then verify `week_end_date` ≥ X in code. "List all weeks for a user" is the same query with no SK bound. |
 | `sessions` | PK `session_id` · GSI1 PK `user_id`, SK `date#session_id` | Point lookup by id (the AI pipeline recovers a session_id alone from the Transcribe job name — this is why the table's own PK is session_id, not user_id). GSI1 serves "list a user's sessions by date." |
-| `workout_entries` | PK `user_id` · SK `date#entry_id` · GSI1 PK `user_id`, SK `exercise#date` | "List entries for a user by date" (table); "progression over time for exercise X" (GSI1) — this is what feeds the Dashboard charts. |
+| `workout_entries` | PK `user_id` · SK `date#entry_id` · GSI1 PK `user_id`, SK `exercise#date#entry_id` | "List entries for a user by date" (table); "progression over time for exercise X" (GSI1) — this is what feeds the Dashboard charts. |
 | `test_checkpoints` | PK `user_id` · SK `planned_date#checkpoint_id` | List checkpoints for a user in chronological order. |
 | `test_results` | PK `user_id` · SK `test_name#recorded_date#result_id` | "All results for test X over time" via `begins_with(SK, test_name)` — the Dashboard's main query, directly, not a scan. |
 

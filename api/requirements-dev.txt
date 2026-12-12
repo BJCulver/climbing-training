@@ -2,6 +2,5 @@
 pytest==8.3.4
 pytest-cov==6.0.0
 httpx==0.28.1
-moto[s3,transcribe,secretsmanager]==5.0.21
-testcontainers[postgres]==4.9.0
+moto[s3,transcribe,dynamodb]==5.0.21
 ruff==0.8.4

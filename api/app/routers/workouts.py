@@ -1,11 +1,10 @@
 import uuid
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.orm import Session as DbSession
+from fastapi import APIRouter, HTTPException
 
-from ..db import get_db
-from ..models import WorkoutEntry
+from ..domain import WorkoutEntry
+from ..repositories import sessions as sessions_repo
+from ..repositories import workouts as workouts_repo
 from ..schemas import WorkoutEntryCreate, WorkoutEntryRead
 
 router = APIRouter(prefix="/workout-entries", tags=["workout-entries"])
@@ -15,23 +14,18 @@ router = APIRouter(prefix="/workout-entries", tags=["workout-entries"])
 def create_workout_entry(
     body: WorkoutEntryCreate,
     user_id: uuid.UUID,  # TODO(Phase 1): from the authenticated-user dependency
-    db: DbSession = Depends(get_db),
 ) -> WorkoutEntry:
-    entry = WorkoutEntry(user_id=user_id, **body.model_dump())
-    db.add(entry)
-    db.commit()
-    db.refresh(entry)
-    return entry
+    # No foreign keys in DynamoDB — the referential check lives here now.
+    if body.session_id is not None:
+        session = sessions_repo.get(body.session_id)
+        if session is None or session.user_id != user_id:
+            raise HTTPException(status_code=422, detail="session_id does not exist")
+    return workouts_repo.put(WorkoutEntry(user_id=user_id, **body.model_dump()))
 
 
 @router.get("", response_model=list[WorkoutEntryRead])
 def list_workout_entries(
     user_id: uuid.UUID,  # TODO(Phase 1): from the authenticated-user dependency
     exercise: str | None = None,
-    db: DbSession = Depends(get_db),
 ) -> list[WorkoutEntry]:
-    stmt = select(WorkoutEntry).where(WorkoutEntry.user_id == user_id)
-    if exercise:
-        stmt = stmt.where(WorkoutEntry.exercise == exercise)
-    stmt = stmt.order_by(WorkoutEntry.date.desc())
-    return list(db.execute(stmt).scalars())
+    return workouts_repo.list_for_user(user_id, exercise=exercise)

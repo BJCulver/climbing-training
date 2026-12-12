@@ -1,95 +1,82 @@
-import os
+"""
+Every test runs inside moto's in-memory AWS with all 8 tables created
+from scripts/local_tables.py (which test_table_specs.py keeps in sync
+with the Terraform). Unlike the old SQLite-locally / Postgres-in-CI
+split, this is the same backend everywhere — no "passes here, hangs
+there" surprises.
+"""
+
 import uuid
 from datetime import date
 
+import boto3
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from moto import mock_aws
 
-from app.db import get_db
+from app.domain import BlockTemplate, Cycle, ScheduleWeek, User
+from app.dynamo import reset_clients
 from app.main import app
-from app.models import Base, BlockTemplate, Cycle, ScheduleWeek, User
+from app.repositories import plans as plans_repo
+from app.repositories import schedule as schedule_repo
+from app.repositories import users as users_repo
+from scripts.local_tables import create_tables
+
+FAKE_AWS_ENV = {
+    "AWS_ACCESS_KEY_ID": "testing",
+    "AWS_SECRET_ACCESS_KEY": "testing",
+    "AWS_SESSION_TOKEN": "testing",
+    "AWS_DEFAULT_REGION": "us-east-1",
+}
+
+
+@pytest.fixture(autouse=True)
+def aws(monkeypatch):
+    for key, value in FAKE_AWS_ENV.items():
+        monkeypatch.setenv(key, value)
+    # A real endpoint override (e.g. DynamoDB Local in someone's shell)
+    # must never leak into tests.
+    monkeypatch.delenv("AWS_ENDPOINT_URL_DYNAMODB", raising=False)
+    reset_clients()
+    with mock_aws():
+        create_tables(boto3.resource("dynamodb", region_name="us-east-1"))
+        yield
+    reset_clients()
 
 
 @pytest.fixture()
-def engine():
-    """
-    Defaults to in-memory SQLite so the full suite runs with no
-    external dependencies. Set TEST_DATABASE_URL to a real Postgres
-    (e.g. from testcontainers, or CI's service container) to run the
-    same tests against the real engine the app actually uses in prod.
-    """
-    database_url = os.environ.get("TEST_DATABASE_URL", "sqlite:///:memory:")
-    kwargs = {}
-    if database_url.startswith("sqlite"):
-        kwargs = {"connect_args": {"check_same_thread": False}, "poolclass": StaticPool}
-
-    eng = create_engine(database_url, **kwargs)
-    Base.metadata.create_all(eng)
-    yield eng
-    Base.metadata.drop_all(eng)
-    eng.dispose()
-
-
-@pytest.fixture()
-def session_factory(engine):
-    return sessionmaker(bind=engine, expire_on_commit=False)
-
-
-@pytest.fixture()
-def db_session(session_factory):
-    db = session_factory()
-    yield db
-    db.close()
-
-
-@pytest.fixture()
-def client(session_factory):
-    def _override_get_db():
-        db = session_factory()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = _override_get_db
+def client():
     with TestClient(app) as c:
         yield c
-    app.dependency_overrides.clear()
 
 
 @pytest.fixture()
-def sample_user(db_session) -> User:
-    user = User(email="ben@example.com", cognito_sub=str(uuid.uuid4()))
-    db_session.add(user)
-    db_session.commit()
-    return user
+def sample_user() -> User:
+    return users_repo.put(User(email="ben@example.com", cognito_sub=str(uuid.uuid4())))
 
 
 @pytest.fixture()
-def sample_schedule_week(db_session, sample_user) -> ScheduleWeek:
-    """One schedule week covering a known 7-day range, for schedule-lookup tests."""
-    cycle = Cycle(
-        user_id=sample_user.id,
-        label="Cycle 1",
-        start_date=date(2027, 1, 1),
-        end_date=date(2027, 4, 30),
+def sample_schedule_week(sample_user) -> ScheduleWeek:
+    """One schedule week covering Jan 4-10 2027, for schedule-lookup tests."""
+    cycle = plans_repo.put_cycle(
+        Cycle(
+            user_id=sample_user.user_id,
+            label="Cycle 1",
+            start_date=date(2027, 1, 1),
+            end_date=date(2027, 4, 30),
+        )
     )
-    template = BlockTemplate(user_id=sample_user.id, name="Aerobic Base")
-    db_session.add_all([cycle, template])
-    db_session.flush()
-
-    week = ScheduleWeek(
-        user_id=sample_user.id,
-        cycle_id=cycle.id,
-        week_start_date=date(2027, 1, 4),
-        week_end_date=date(2027, 1, 10),
-        block_template_id=template.id,
-        week_number=1,
-        label="Aerobic Base - Wk1",
+    template = plans_repo.put_template(
+        BlockTemplate(user_id=sample_user.user_id, name="Aerobic Base")
     )
-    db_session.add(week)
-    db_session.commit()
-    return week
+    return schedule_repo.put_week(
+        ScheduleWeek(
+            user_id=sample_user.user_id,
+            week_start_date=date(2027, 1, 4),
+            week_end_date=date(2027, 1, 10),
+            cycle_id=cycle.cycle_id,
+            block_template_id=template.template_id,
+            week_number=1,
+            label="Aerobic Base - Wk1",
+        )
+    )

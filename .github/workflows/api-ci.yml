@@ -2,39 +2,17 @@ name: api-ci
 
 on:
   pull_request:
-    paths: ["api/**", ".github/workflows/api-ci.yml"]
+    paths: ["api/**", "infra/modules/data/**", ".github/workflows/api-ci.yml"]
   push:
     branches: [main]
-    paths: ["api/**", ".github/workflows/api-ci.yml"]
+    paths: ["api/**", "infra/modules/data/**", ".github/workflows/api-ci.yml"]
 
 jobs:
   test:
     runs-on: ubuntu-latest
-
-    # A real Postgres, not just the SQLite fallback the suite uses for
-    # quick local runs — this is what actually proves the migration
-    # and the JSONB columns work against the engine prod uses.
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: climbing_app
-          POSTGRES_PASSWORD: climbing_app
-          POSTGRES_DB: climbing
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     defaults:
       run:
         working-directory: api
-
-    env:
-      DATABASE_URL: postgresql+psycopg://climbing_app:climbing_app@localhost:5432/climbing
-      TEST_DATABASE_URL: postgresql+psycopg://climbing_app:climbing_app@localhost:5432/climbing
 
     steps:
       - uses: actions/checkout@v4
@@ -44,13 +22,16 @@ jobs:
       - run: uv venv .venv --python 3.12 && uv pip install -r requirements-dev.txt --python .venv/bin/python
 
       - name: Lint
-        run: .venv/bin/ruff check app tests
+        run: .venv/bin/ruff check app tests scripts
 
       - name: Format check
-        run: .venv/bin/ruff format --check app tests
+        run: .venv/bin/ruff format --check app tests scripts
 
-      - name: Run migrations against real Postgres
-        run: .venv/bin/alembic upgrade head
-
+      # DynamoDB is moto-mocked in-process, so there's no database
+      # service to stand up. test_table_specs.py checks the mocked table
+      # shapes against infra/modules/data (hence the path trigger above).
       - name: Test (unit + integration, AWS mocked, coverage gate enforced)
         run: .venv/bin/python -m pytest
+
+      - name: Lambda package builds
+        run: ./build.sh

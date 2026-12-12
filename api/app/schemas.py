@@ -5,7 +5,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .models import AiStatus, CheckpointStatus, SessionType
+from .domain import AiStatus, CheckpointStatus, SessionType
 
 
 class SessionCreate(BaseModel):
@@ -20,9 +20,9 @@ class SessionCreate(BaseModel):
 class SessionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: uuid.UUID
+    session_id: uuid.UUID
     date: date
-    schedule_week_id: uuid.UUID | None
+    schedule_week_start: date | None
     session_type: SessionType | None
     duration_min: int | None
     effort: int | None
@@ -44,7 +44,7 @@ class WorkoutEntryCreate(BaseModel):
 class WorkoutEntryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: uuid.UUID
+    entry_id: uuid.UUID
     date: date
     session_id: uuid.UUID | None
     exercise: str
@@ -56,10 +56,9 @@ class WorkoutEntryRead(BaseModel):
 class ScheduleWeekRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: uuid.UUID
-    cycle_id: uuid.UUID
     week_start_date: date
     week_end_date: date
+    cycle_id: uuid.UUID
     block_template_id: uuid.UUID
     week_number: int
     label: str
@@ -78,7 +77,7 @@ class TestResultCreate(BaseModel):
 class TestResultRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: uuid.UUID
+    result_id: uuid.UUID
     checkpoint_id: uuid.UUID
     test_name: str
     result: str | None
@@ -90,7 +89,7 @@ class TestResultRead(BaseModel):
 class TestCheckpointRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: uuid.UUID
+    checkpoint_id: uuid.UUID
     cycle_id: uuid.UUID
     planned_date: date
     checkpoint_label: str

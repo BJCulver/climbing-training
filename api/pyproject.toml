@@ -9,6 +9,11 @@ markers = [
     "eval: calls a real Bedrock model; costs money, non-deterministic, excluded from the default run",
 ]
 addopts = "-m 'not eval' --cov=app --cov-report=term-missing --cov-fail-under=85"
+filterwarnings = [
+    # botocore/moto internals, not our code
+    "ignore:datetime.datetime.utcnow:DeprecationWarning:botocore.*",
+    "ignore:datetime.datetime.utcnow:DeprecationWarning:moto.*",
+]
 
 [tool.coverage.run]
 source = ["app"]

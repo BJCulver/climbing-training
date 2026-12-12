@@ -1,61 +1,71 @@
-from datetime import date
+from datetime import date, timedelta
 
+from app.repositories import benchmarks as benchmarks_repo
+from app.repositories import plans as plans_repo
+from app.repositories import schedule as schedule_repo
 from scripts.seed_cycle_1 import CHECKPOINTS, SCHEDULE, TEMPLATES, seed
-from app.models import BlockTemplate, BlockTemplateWeek, ScheduleWeek, TestCheckpoint
-from app.services.schedule_lookup import resolve_schedule_week
 
 
-def _total_weeks() -> int:
-    return sum(len(weeks) for weeks in TEMPLATES.values())
+def _counts(user_id):
+    return (
+        len(plans_repo.list_templates(user_id)),
+        sum(len(t.weeks) for t in plans_repo.list_templates(user_id)),
+        len(plans_repo.list_cycles(user_id)),
+        len(schedule_repo.list_weeks(user_id)),
+        len(benchmarks_repo.list_checkpoints(user_id)),
+    )
 
 
-def test_seed_creates_expected_row_counts(db_session, sample_user):
-    seed(db_session, sample_user.id)
-
-    assert db_session.query(BlockTemplate).count() == len(TEMPLATES)
-    assert db_session.query(BlockTemplateWeek).count() == _total_weeks()
-    assert db_session.query(ScheduleWeek).count() == len(SCHEDULE)
-    assert db_session.query(TestCheckpoint).count() == len(CHECKPOINTS)
-
-
-def test_seed_is_idempotent(db_session, sample_user):
-    seed(db_session, sample_user.id)
-    seed(db_session, sample_user.id)
-
-    assert db_session.query(BlockTemplate).count() == len(TEMPLATES)
-    assert db_session.query(BlockTemplateWeek).count() == _total_weeks()
-    assert db_session.query(ScheduleWeek).count() == len(SCHEDULE)
-    assert db_session.query(TestCheckpoint).count() == len(CHECKPOINTS)
+EXPECTED = (
+    len(TEMPLATES),
+    sum(len(weeks) for weeks in TEMPLATES.values()),
+    1,
+    len(SCHEDULE),
+    len(CHECKPOINTS),
+)
 
 
-def test_seeded_schedule_resolves_the_follow_through_test_start(db_session, sample_user):
-    seed(db_session, sample_user.id)
+def test_seed_creates_expected_items(sample_user):
+    seed(sample_user.user_id)
+    assert _counts(sample_user.user_id) == EXPECTED
 
-    week = resolve_schedule_week(db_session, sample_user.id, date(2026, 12, 28))
-    assert week is not None
+
+def test_seed_is_idempotent(sample_user):
+    seed(sample_user.user_id)
+    first_ids = {t.name: t.template_id for t in plans_repo.list_templates(sample_user.user_id)}
+    seed(sample_user.user_id)
+
+    assert _counts(sample_user.user_id) == EXPECTED
+    second_ids = {t.name: t.template_id for t in plans_repo.list_templates(sample_user.user_id)}
+    assert first_ids == second_ids  # updated in place, not re-created under new ids
+
+
+def test_seeded_schedule_resolves_the_follow_through_test_start(sample_user):
+    seed(sample_user.user_id)
+    week = schedule_repo.resolve_week(sample_user.user_id, date(2026, 12, 28))
     assert week.label == "Aerobic Base - Wk1 (Cycle 1)"
-    assert week.week_number == 1
 
 
-def test_seeded_schedule_has_no_gaps_across_cycle_1(db_session, sample_user):
-    """Every day in the Schedule's span resolves to exactly one week - no overlaps, no gaps."""
-    seed(db_session, sample_user.id)
-
-    for week_start, week_end, *_ in SCHEDULE:
+def test_every_day_of_cycle_1_resolves_to_exactly_its_own_week(sample_user):
+    seed(sample_user.user_id)
+    for week_start, week_end, _template, _n, label, _notes in SCHEDULE:
         day = week_start
         while day <= week_end:
-            assert resolve_schedule_week(db_session, sample_user.id, day) is not None, day
-            day = date.fromordinal(day.toordinal() + 1)
+            resolved = schedule_repo.resolve_week(sample_user.user_id, day)
+            assert resolved is not None and resolved.label == label, day
+            day += timedelta(days=1)
 
 
-def test_strength_week_prescription_holds_load_constant_across_weeks(db_session, sample_user):
-    """Spot-check the generalized JSONB shape carries the real plan content, not a stub."""
-    seed(db_session, sample_user.id)
+def test_schedule_weeks_point_at_real_templates(sample_user):
+    seed(sample_user.user_id)
+    template_ids = {t.template_id for t in plans_repo.list_templates(sample_user.user_id)}
+    for week in schedule_repo.list_weeks(sample_user.user_id):
+        assert week.block_template_id in template_ids
 
-    template = (
-        db_session.query(BlockTemplate).filter_by(user_id=sample_user.id, name="Strength").one()
-    )
-    weeks = {w.week_number: w for w in template.weeks}
-    assert set(weeks) == {1, 2, 3, 4}
-    assert "hold" in weeks[1].prescription["progression_rule"].lower()
-    assert "fixed" in weeks[2].prescription["progression_rule"].lower()
+
+def test_strength_prescriptions_carry_the_real_progression_rule(sample_user):
+    seed(sample_user.user_id)
+    strength = plans_repo.find_template_by_name(sample_user.user_id, "Strength")
+    assert [w.week_number for w in strength.weeks] == [1, 2, 3, 4]
+    assert "hold" in strength.weeks[0].prescription["progression_rule"].lower()
+    assert "fixed" in strength.weeks[1].prescription["progression_rule"].lower()

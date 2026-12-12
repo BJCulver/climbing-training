@@ -18,15 +18,15 @@ from typing import Any
 import boto3
 
 from ..config import get_settings
-from ..db import get_session_factory
-from ..models import AiStatus, Session
+from ..domain import AiStatus, Session
+from ..repositories import schedule as schedule_repo
+from ..repositories import sessions as sessions_repo
 
 logger = logging.getLogger(__name__)
 
 # Upload keys are always uploads/<user_id>/<YYYY-MM-DD>/<uuid>.<ext> —
-# the presigned-URL endpoint (routers/uploads.py) generates keys in
-# exactly this shape, so this is the one place that parses it back.
-UPLOAD_KEY_PREFIX = "uploads/"
+# routers/uploads.py generates exactly this shape; the two functions
+# below are the only place that parses it back.
 
 
 def job_name_for_session(session_id: uuid.UUID) -> str:
@@ -61,36 +61,30 @@ def start_transcription_job(
 
 
 def handler(event: dict, _context: Any) -> None:
-    settings = get_settings()
-    session_local = get_session_factory()
-    db = session_local()
+    transcribe_client = boto3.client("transcribe", region_name=get_settings().aws_region)
 
-    transcribe_client = boto3.client("transcribe", region_name=settings.aws_region)
+    for record in event["Records"]:
+        bucket = record["s3"]["bucket"]["name"]
+        key = record["s3"]["object"]["key"]
+        user_id = user_id_from_upload_key(key)
+        day = date_from_upload_key(key)
+        week = schedule_repo.resolve_week(user_id, day)
 
-    try:
-        for record in event["Records"]:
-            bucket = record["s3"]["bucket"]["name"]
-            key = record["s3"]["object"]["key"]
-
-            session_row = Session(
-                user_id=user_id_from_upload_key(key),
-                date=date_from_upload_key(key),
+        session = sessions_repo.put(
+            Session(
+                user_id=user_id,
+                date=day,
+                schedule_week_start=week.week_start_date if week else None,
                 raw_input_audio_s3_key=key,
                 ai_status=AiStatus.transcribing,
             )
-            db.add(session_row)
-            db.flush()  # assigns session_row.id
+        )
 
-            job_name = job_name_for_session(session_row.id)
-            media_s3_uri = f"s3://{bucket}/{key}"
-            start_transcription_job(
-                transcribe_client,
-                job_name=job_name,
-                media_s3_uri=media_s3_uri,
-                output_bucket=bucket,
-            )
-            logger.info("Started Transcribe job %s for session %s", job_name, session_row.id)
-
-        db.commit()
-    finally:
-        db.close()
+        job_name = job_name_for_session(session.session_id)
+        start_transcription_job(
+            transcribe_client,
+            job_name=job_name,
+            media_s3_uri=f"s3://{bucket}/{key}",
+            output_bucket=bucket,
+        )
+        logger.info("Started Transcribe job %s for session %s", job_name, session.session_id)

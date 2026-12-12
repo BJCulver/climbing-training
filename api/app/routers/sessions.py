@@ -1,13 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session as DbSession
+from fastapi import APIRouter, HTTPException
 
-from ..db import get_db
-from ..models import Session as SessionModel
+from ..domain import Session
+from ..repositories import schedule as schedule_repo
+from ..repositories import sessions as sessions_repo
 from ..schemas import SessionCreate, SessionRead
-from ..services.schedule_lookup import resolve_schedule_week
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -16,37 +14,26 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 def create_session(
     body: SessionCreate,
     user_id: uuid.UUID,  # TODO(Phase 1): from the authenticated-user dependency
-    db: DbSession = Depends(get_db),
-) -> SessionModel:
-    schedule_week = resolve_schedule_week(db, user_id, body.date)
-
-    session_row = SessionModel(
+) -> Session:
+    week = schedule_repo.resolve_week(user_id, body.date)
+    session = Session(
         user_id=user_id,
-        schedule_week_id=schedule_week.id if schedule_week else None,
+        schedule_week_start=week.week_start_date if week else None,
         **body.model_dump(),
     )
-    db.add(session_row)
-    db.commit()
-    db.refresh(session_row)
-    return session_row
+    return sessions_repo.put(session)
 
 
 @router.get("/{session_id}", response_model=SessionRead)
-def get_session(session_id: uuid.UUID, db: DbSession = Depends(get_db)) -> SessionModel:
-    session_row = db.get(SessionModel, session_id)
-    if session_row is None:
+def get_session(session_id: uuid.UUID) -> Session:
+    session = sessions_repo.get(session_id)
+    if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    return session_row
+    return session
 
 
 @router.get("", response_model=list[SessionRead])
 def list_sessions(
     user_id: uuid.UUID,  # TODO(Phase 1): from the authenticated-user dependency
-    db: DbSession = Depends(get_db),
-) -> list[SessionModel]:
-    stmt = (
-        select(SessionModel)
-        .where(SessionModel.user_id == user_id)
-        .order_by(SessionModel.date.desc())
-    )
-    return list(db.execute(stmt).scalars())
+) -> list[Session]:
+    return sessions_repo.list_for_user(user_id)

@@ -1,8 +1,8 @@
 """
-Settings. In Lambda, DATABASE_URL isn't set directly — DB_SECRET_ARN +
-DB_ENDPOINT + DB_NAME are, and db.py resolves the password from Secrets
-Manager at connection time. Locally/in tests, just set DATABASE_URL and
-skip Secrets Manager entirely.
+Settings, all from env vars. In Lambda, Terraform sets TABLE_<NAME> for
+each DynamoDB table (see infra/modules/data). Locally, point boto3 at
+DynamoDB Local with AWS_ENDPOINT_URL_DYNAMODB — boto3 honors that
+natively, no code path needed for it here.
 """
 
 from functools import lru_cache
@@ -13,16 +13,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str | None = None
+    aws_region: str = "us-east-1"
 
-    db_secret_arn: str | None = None
-    db_endpoint: str | None = None
-    db_name: str | None = None
+    table_users: str = "climbing-dev-users"
+    table_cycles: str = "climbing-dev-cycles"
+    table_block_templates: str = "climbing-dev-block-templates"
+    table_schedule_weeks: str = "climbing-dev-schedule-weeks"
+    table_sessions: str = "climbing-dev-sessions"
+    table_workout_entries: str = "climbing-dev-workout-entries"
+    table_test_checkpoints: str = "climbing-dev-test-checkpoints"
+    table_test_results: str = "climbing-dev-test-results"
 
     audio_bucket: str | None = None
     bedrock_model_id: str | None = None
-
-    aws_region: str = "us-east-1"
 
 
 @lru_cache
