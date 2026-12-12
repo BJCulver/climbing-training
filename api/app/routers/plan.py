@@ -11,11 +11,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth import current_user
-from ..domain import PlanTarget, Prescription, ScheduleWeek, Session, SessionType, User
+from ..domain import PlanTarget, Prescription, ScheduleWeek, Session, User
 from ..repositories import plans as plans_repo
 from ..repositories import schedule as schedule_repo
 from ..repositories import sessions as sessions_repo
 from ..schemas import ScheduleWeekRead
+from ..session_types import require_known, types_for
 from ..services.adherence import WeekAdherence, compute_adherence
 
 router = APIRouter(prefix="/plan", tags=["plan"])
@@ -49,9 +50,9 @@ def _prescription_for(
 
 
 def _week_plan(
-    user_id: uuid.UUID, week: ScheduleWeek, sessions: list[Session], today: date, cache: dict
+    user: User, week: ScheduleWeek, sessions: list[Session], today: date, cache: dict
 ) -> WeekPlan:
-    block_name, prescription = _prescription_for(user_id, week, cache)
+    block_name, prescription = _prescription_for(user.user_id, week, cache)
     return WeekPlan(
         week=ScheduleWeekRead.model_validate(week, from_attributes=True),
         block_name=block_name,
@@ -62,6 +63,7 @@ def _week_plan(
             week_start=week.week_start_date,
             week_end=week.week_end_date,
             today=today,
+            types=types_for(user),
         ),
     )
 
@@ -77,7 +79,7 @@ def get_week(
     if week is None:
         return None
     sessions = sessions_repo.list_for_user(user.user_id)
-    return _week_plan(user.user_id, week, sessions, today, {})
+    return _week_plan(user, week, sessions, today, {})
 
 
 @router.get("/upcoming", response_model=WeekPlan | None)
@@ -88,7 +90,7 @@ def get_upcoming(
     upcoming = [w for w in schedule_repo.list_weeks(user.user_id) if w.week_start_date > today]
     if not upcoming:
         return None
-    return _week_plan(user.user_id, upcoming[0], [], today, {})
+    return _week_plan(user, upcoming[0], [], today, {})
 
 
 @router.get("/history", response_model=list[WeekPlan])
@@ -99,7 +101,7 @@ def get_history(
     weeks = [w for w in schedule_repo.list_weeks(user.user_id) if w.week_start_date <= today]
     sessions = sessions_repo.list_for_user(user.user_id)
     cache: dict = {}
-    return [_week_plan(user.user_id, w, sessions, today, cache) for w in reversed(weeks)]
+    return [_week_plan(user, w, sessions, today, cache) for w in reversed(weeks)]
 
 
 @router.get("/weeks", response_model=list[WeekPlan])
@@ -111,7 +113,7 @@ def get_all_weeks(
     weeks = schedule_repo.list_weeks(user.user_id)
     sessions = sessions_repo.list_for_user(user.user_id)
     cache: dict = {}
-    return [_week_plan(user.user_id, w, sessions, today, cache) for w in weeks]
+    return [_week_plan(user, w, sessions, today, cache) for w in weeks]
 
 
 class TargetUpdate(BaseModel):
@@ -132,7 +134,7 @@ class TargetUpdate(BaseModel):
 def update_target(
     template_id: uuid.UUID,
     week_number: int,
-    session_type: SessionType,
+    session_type: str,
     body: TargetUpdate,
     user: User = Depends(current_user),
 ) -> Prescription:
@@ -141,6 +143,7 @@ def update_target(
     calendar weeks (both deloads use "Deload" week 1), so this changes all of
     them — the grid says so. count 0 with no cap removes the target.
     """
+    require_known(user, [session_type])
     template = plans_repo.get_template(user.user_id, template_id)
     week = (
         next((w for w in template.weeks if w.week_number == week_number), None)
