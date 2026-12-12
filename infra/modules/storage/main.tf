@@ -52,11 +52,15 @@ resource "aws_s3_bucket_lifecycle_configuration" "audio" {
 }
 
 resource "aws_s3_bucket" "frontend" {
+  count = var.create_frontend_bucket ? 1 : 0
+
   bucket = "${var.name_prefix}-web-${var.bucket_suffix}"
 }
 
 resource "aws_s3_bucket_public_access_block" "frontend" {
-  bucket                  = aws_s3_bucket.frontend.id
+  count = var.create_frontend_bucket ? 1 : 0
+
+  bucket                  = aws_s3_bucket.frontend[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -64,7 +68,9 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "frontend" {
-  bucket = aws_s3_bucket.frontend.id
+  count = var.create_frontend_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.frontend[0].id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"

@@ -19,6 +19,8 @@ module "storage" {
   name_prefix     = var.name_prefix
   bucket_suffix   = var.bucket_suffix
   allowed_origins = var.cors_allowed_origins
+
+  create_frontend_bucket = var.enable_cdn
 }
 
 module "cdn" {

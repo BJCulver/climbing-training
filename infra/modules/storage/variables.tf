@@ -16,3 +16,9 @@ variable "audio_retention_days" {
   type    = number
   default = 180
 }
+
+variable "create_frontend_bucket" {
+  description = "The frontend bucket only serves CloudFront, so it exists only when the CDN does."
+  type        = bool
+  default     = true
+}
