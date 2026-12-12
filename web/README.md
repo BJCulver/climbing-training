@@ -26,6 +26,19 @@ API calls are mocked at the network boundary with MSW (`src/test/msw-handlers.ts
 npm run build    # tsc -b && vite build — also generates the PWA manifest/service worker
 ```
 
+## Android app (Capacitor)
+
+The same React app, wrapped as an Android app (`android/`, appId `com.bjculver.climbing`).
+
+```
+npm run build:android                       # vite build --mode capacitor (no service worker) + cap sync
+cd android && ./gradlew assembleDebug       # -> app/build/outputs/apk/debug/app-debug.apk
+```
+
+Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, platform 37). In this dev box they live in `~/.local/jdk/` and `~/Android/Sdk/`. API URL and Cognito settings come from `.env.local` at build time, same as `npm run build`.
+
+Inside the app, pages are served from `https://localhost`. Cognito's sign-in page loads in the same WebView (`server.allowNavigation` in `capacitor.config.ts`), so its redirect to `https://localhost/callback` lands back in the app. That origin must be in Terraform's `callback_urls`, `logout_urls` and `cors_allowed_origins` (it is, in `infra/envs/dev/variables.tf`).
+
 ## Layout
 
 ```

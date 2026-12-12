@@ -18,20 +18,22 @@ variable "cognito_hosted_ui_domain_prefix" {
   type        = string
 }
 
+# http://localhost:5173 = local dev server; https://localhost = the Android
+# app (Capacitor serves the bundle from that origin inside its WebView).
 variable "callback_urls" {
   type    = list(string)
-  default = ["http://localhost:5173/callback"]
+  default = ["http://localhost:5173/callback", "https://localhost/callback"]
 }
 
 variable "logout_urls" {
   type    = list(string)
-  default = ["http://localhost:5173/"]
+  default = ["http://localhost:5173/", "https://localhost/"]
 }
 
 variable "cors_allowed_origins" {
   description = "Origins allowed to presigned-PUT audio uploads."
   type        = list(string)
-  default     = ["http://localhost:5173"]
+  default     = ["http://localhost:5173", "https://localhost"]
 }
 
 variable "bedrock_model_id" {
