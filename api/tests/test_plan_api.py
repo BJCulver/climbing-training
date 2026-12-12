@@ -120,3 +120,82 @@ def test_upcoming_skips_weeks_already_started(auth_client, seeded):
 
 def test_upcoming_is_null_after_the_last_week(auth_client, seeded):
     assert auth_client.get("/plan/upcoming", params={"today": "2030-01-01"}).json() is None
+
+
+def _deload(auth_client):
+    weeks = auth_client.get("/plan/weeks", params={"today": "2026-12-12"}).json()
+    return next(w for w in weeks if w["block_name"] == "Deload")
+
+
+def test_all_weeks_are_returned_chronologically(auth_client, seeded):
+    weeks = auth_client.get("/plan/weeks", params={"today": "2026-12-12"}).json()
+    assert len(weeks) == 19
+    starts = [w["week"]["week_start_date"] for w in weeks]
+    assert starts == sorted(starts)
+    assert weeks[0]["block_name"] == "Maintenance"
+
+
+def test_editing_a_target_updates_every_week_sharing_that_template_week(auth_client, seeded):
+    deload = _deload(auth_client)
+    url = (
+        f"/plan/templates/{deload['week']['block_template_id']}"
+        f"/weeks/{deload['week']['week_number']}/targets/prehab"
+    )
+    response = auth_client.put(url, json={"count": 3, "max_count": 4})
+    assert response.status_code == 200
+    prehab = next(t for t in response.json()["targets"] if t["session_type"] == "prehab")
+    assert (prehab["count"], prehab["max_count"]) == (3, 4)
+    assert prehab["description"] == "15-20 min wrist + shoulder circuit"  # kept
+
+    weeks = auth_client.get("/plan/weeks", params={"today": "2026-12-12"}).json()
+    deloads = [w for w in weeks if w["block_name"] == "Deload"]
+    assert len(deloads) == 2
+    for w in deloads:
+        t = next(t for t in w["prescription"]["targets"] if t["session_type"] == "prehab")
+        assert t["count"] == 3
+
+
+def test_adding_and_removing_a_target(auth_client, seeded):
+    deload = _deload(auth_client)
+    base = f"/plan/templates/{deload['week']['block_template_id']}/weeks/1/targets"
+
+    added = auth_client.put(f"{base}/strength_board", json={"count": 1}).json()
+    assert any(t["session_type"] == "strength_board" for t in added["targets"])
+
+    removed = auth_client.put(f"{base}/strength_board", json={"count": 0}).json()
+    assert not any(t["session_type"] == "strength_board" for t in removed["targets"])
+
+
+def test_cap_below_target_is_rejected(auth_client, seeded):
+    deload = _deload(auth_client)
+    url = f"/plan/templates/{deload['week']['block_template_id']}/weeks/1/targets/prehab"
+    assert auth_client.put(url, json={"count": 3, "max_count": 1}).status_code == 422
+
+
+def test_editing_unknown_or_foreign_template_is_404(
+    client, act_as, other_user, auth_client, seeded
+):
+    import uuid
+
+    deload = _deload(auth_client)
+    assert (
+        auth_client.put(
+            f"/plan/templates/{uuid.uuid4()}/weeks/1/targets/prehab", json={"count": 1}
+        ).status_code
+        == 404
+    )
+    assert (
+        auth_client.put(
+            f"/plan/templates/{deload['week']['block_template_id']}/weeks/9/targets/prehab",
+            json={"count": 1},
+        ).status_code
+        == 404
+    )
+    act_as(other_user)
+    assert (
+        client.put(
+            f"/plan/templates/{deload['week']['block_template_id']}/weeks/1/targets/prehab",
+            json={"count": 1},
+        ).status_code
+        == 404
+    )

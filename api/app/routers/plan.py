@@ -7,11 +7,11 @@ from block templates + the schedule (see scripts/seed_cycle_1.py).
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, model_validator
 
 from ..auth import current_user
-from ..domain import Prescription, ScheduleWeek, Session, User
+from ..domain import PlanTarget, Prescription, ScheduleWeek, Session, SessionType, User
 from ..repositories import plans as plans_repo
 from ..repositories import schedule as schedule_repo
 from ..repositories import sessions as sessions_repo
@@ -100,3 +100,70 @@ def get_history(
     sessions = sessions_repo.list_for_user(user.user_id)
     cache: dict = {}
     return [_week_plan(user.user_id, w, sessions, today, cache) for w in reversed(weeks)]
+
+
+@router.get("/weeks", response_model=list[WeekPlan])
+def get_all_weeks(
+    user: User = Depends(current_user), today: date = Depends(get_today)
+) -> list[WeekPlan]:
+    """The whole schedule, chronologically, each week with its targets and (for weeks
+    that have started) adherence — what the Plan grid renders."""
+    weeks = schedule_repo.list_weeks(user.user_id)
+    sessions = sessions_repo.list_for_user(user.user_id)
+    cache: dict = {}
+    return [_week_plan(user.user_id, w, sessions, today, cache) for w in weeks]
+
+
+class TargetUpdate(BaseModel):
+    count: int = Field(ge=0)
+    max_count: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _cap_not_below_target(self) -> "TargetUpdate":
+        if self.max_count is not None and self.max_count < self.count:
+            raise ValueError("max_count can't be below count")
+        return self
+
+
+@router.put(
+    "/templates/{template_id}/weeks/{week_number}/targets/{session_type}",
+    response_model=Prescription,
+)
+def update_target(
+    template_id: uuid.UUID,
+    week_number: int,
+    session_type: SessionType,
+    body: TargetUpdate,
+    user: User = Depends(current_user),
+) -> Prescription:
+    """
+    Set one target on a template week. Template weeks can be shared by several
+    calendar weeks (both deloads use "Deload" week 1), so this changes all of
+    them — the grid says so. count 0 with no cap removes the target.
+    """
+    template = plans_repo.get_template(user.user_id, template_id)
+    week = (
+        next((w for w in template.weeks if w.week_number == week_number), None)
+        if template
+        else None
+    )
+    if week is None:
+        raise HTTPException(status_code=404, detail="Template week not found")
+
+    targets = week.prescription.targets
+    existing = next((t for t in targets if t.session_type == session_type), None)
+    others = [t for t in targets if t.session_type != session_type]
+    if body.count == 0 and body.max_count is None:
+        week.prescription.targets = others
+    else:
+        week.prescription.targets = [
+            *others,
+            PlanTarget(
+                session_type=session_type,
+                count=body.count,
+                max_count=body.max_count,
+                description=existing.description if existing else "",
+            ),
+        ]
+    plans_repo.put_template(template)
+    return week.prescription
