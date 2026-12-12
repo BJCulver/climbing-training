@@ -84,7 +84,7 @@ resource "aws_iam_role_policy" "extract_permissions" {
         Sid      = "InvokeBedrockClaude"
         Effect   = "Allow"
         Action   = "bedrock:InvokeModel"
-        Resource = var.bedrock_model_arn
+        Resource = var.bedrock_resource_arns
       }
     ]
   })

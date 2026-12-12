@@ -37,7 +37,7 @@ variable "bedrock_model_id" {
   type        = string
 }
 
-variable "bedrock_model_arn" {
-  description = "ARN (or ARN pattern) to scope the extract Lambda's bedrock:InvokeModel permission to."
-  type        = string
+variable "bedrock_resource_arns" {
+  description = "ARNs the extract Lambda may invoke. For an inference profile, list the profile ARN AND the foundation-model ARN in every region it routes to — Bedrock checks both."
+  type        = list(string)
 }

@@ -47,13 +47,13 @@ module "api" {
 module "pipeline" {
   source = "../../modules/pipeline"
 
-  name_prefix         = var.name_prefix
-  lambda_package_path = module.api.lambda_package_path
-  lambda_package_hash = module.api.lambda_package_hash
-  table_names         = module.data.table_names
-  table_arns          = module.data.table_arns
-  audio_bucket_name   = module.storage.audio_bucket_name
-  audio_bucket_arn    = module.storage.audio_bucket_arn
-  bedrock_model_id    = var.bedrock_model_id
-  bedrock_model_arn   = var.bedrock_model_arn
+  name_prefix           = var.name_prefix
+  lambda_package_path   = module.api.lambda_package_path
+  lambda_package_hash   = module.api.lambda_package_hash
+  table_names           = module.data.table_names
+  table_arns            = module.data.table_arns
+  audio_bucket_name     = module.storage.audio_bucket_name
+  audio_bucket_arn      = module.storage.audio_bucket_arn
+  bedrock_model_id      = var.bedrock_model_id
+  bedrock_resource_arns = var.bedrock_resource_arns
 }

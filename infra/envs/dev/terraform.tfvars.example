@@ -3,8 +3,10 @@
 bucket_suffix                     = "123456789012" # e.g. your AWS account ID
 cognito_hosted_ui_domain_prefix   = "climbing-app-dev-yourname"
 
-# Check `aws bedrock list-foundation-models --region us-east-1` once you
-# have credentials — don't assume a specific model ID without checking
-# what's actually available/enabled in your account.
-bedrock_model_id  = "REPLACE-check-available-models"
-bedrock_model_arn = "arn:aws:bedrock:us-east-1::foundation-model/REPLACE-check-available-models"
+# Newer Claude models on Bedrock must be called via an inference profile
+# (check: aws bedrock list-inference-profiles). Haiku is plenty for extraction.
+bedrock_model_id = "us.anthropic.claude-haiku-5-5"
+bedrock_resource_arns = [
+  "arn:aws:bedrock:us-east-1:<ACCOUNT_ID>:inference-profile/us.anthropic.claude-haiku-5-5",
+  "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5",
+]
