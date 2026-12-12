@@ -81,16 +81,22 @@ def test_handler_writes_extracted_session_and_workout_entries(
 
     extract_module.handler(_completed_job_event(job_name, bucket), None)
 
+    # Closed explicitly — see the comment in test_transcribe_handler.py
+    # on why a leaked open session here hangs the *next* test against a
+    # real Postgres backend (not an issue against SQLite locally).
     db = patched_session_factory()
-    refreshed = db.get(Session, pending_session.id)
-    assert refreshed.ai_status == AiStatus.ready_for_review
-    assert refreshed.session_type == "limit_boulder"
-    assert refreshed.effort == 8
-    assert refreshed.raw_input_text == "did limit boulders, felt an 8/10"
+    try:
+        refreshed = db.get(Session, pending_session.id)
+        assert refreshed.ai_status == AiStatus.ready_for_review
+        assert refreshed.session_type == "limit_boulder"
+        assert refreshed.effort == 8
+        assert refreshed.raw_input_text == "did limit boulders, felt an 8/10"
 
-    entries = db.query(WorkoutEntry).filter_by(session_id=pending_session.id).all()
-    assert len(entries) == 1
-    assert entries[0].exercise == "limit boulder"
+        entries = db.query(WorkoutEntry).filter_by(session_id=pending_session.id).all()
+        assert len(entries) == 1
+        assert entries[0].exercise == "limit boulder"
+    finally:
+        db.close()
 
 
 @mock_aws
@@ -114,8 +120,11 @@ def test_handler_marks_failed_job_without_touching_bedrock(
     extract_module.handler(event, None)
 
     db = patched_session_factory()
-    refreshed = db.get(Session, pending_session.id)
-    assert refreshed.ai_status == AiStatus.extraction_failed
+    try:
+        refreshed = db.get(Session, pending_session.id)
+        assert refreshed.ai_status == AiStatus.extraction_failed
+    finally:
+        db.close()
 
 
 @mock_aws
@@ -139,5 +148,8 @@ def test_handler_marks_extraction_failed_on_bad_model_output(
     extract_module.handler(_completed_job_event(job_name, bucket), None)
 
     db = patched_session_factory()
-    refreshed = db.get(Session, pending_session.id)
-    assert refreshed.ai_status == AiStatus.extraction_failed
+    try:
+        refreshed = db.get(Session, pending_session.id)
+        assert refreshed.ai_status == AiStatus.extraction_failed
+    finally:
+        db.close()

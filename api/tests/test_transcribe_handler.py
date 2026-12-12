@@ -32,17 +32,25 @@ def test_handler_creates_session_and_starts_transcribe_job(patched_session_facto
 
     transcribe_module.handler(event, None)
 
+    # Closed explicitly: an open session here holds a lock on a real
+    # Postgres backend that the next test's create_all/drop_all would
+    # block on forever (unlike each test's fully isolated SQLite DB
+    # locally, every test in a CI run shares the same real database).
     db = patched_session_factory()
-    sessions = db.query(Session).all()
-    assert len(sessions) == 1
-    assert sessions[0].user_id == sample_user.id
-    assert sessions[0].ai_status == AiStatus.transcribing
-    assert sessions[0].raw_input_audio_s3_key == key
+    try:
+        sessions = db.query(Session).all()
+        assert len(sessions) == 1
+        assert sessions[0].user_id == sample_user.id
+        assert sessions[0].ai_status == AiStatus.transcribing
+        assert sessions[0].raw_input_audio_s3_key == key
+        session_id = sessions[0].id
+    finally:
+        db.close()
 
     transcribe_client = boto3.client("transcribe", region_name="us-east-1")
     jobs = transcribe_client.list_transcription_jobs()["TranscriptionJobSummaries"]
     assert len(jobs) == 1
-    assert jobs[0]["TranscriptionJobName"] == transcribe_module.job_name_for_session(sessions[0].id)
+    assert jobs[0]["TranscriptionJobName"] == transcribe_module.job_name_for_session(session_id)
 
 
 def test_job_name_round_trips_to_session_id(sample_user):
