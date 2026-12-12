@@ -1,16 +1,7 @@
-module "network" {
-  source = "../../modules/network"
+module "data" {
+  source = "../../modules/data"
 
   name_prefix = var.name_prefix
-  region      = var.region
-}
-
-module "database" {
-  source = "../../modules/database"
-
-  name_prefix           = var.name_prefix
-  private_subnet_ids    = module.network.private_subnet_ids
-  rds_security_group_id = module.network.rds_security_group_id
 }
 
 module "auth" {
@@ -42,33 +33,27 @@ module "cdn" {
 module "api" {
   source = "../../modules/api"
 
-  name_prefix              = var.name_prefix
-  region                   = var.region
-  source_dir               = "${path.module}/../../../api/build" # run api/build.sh first — see api/README.md
-  private_subnet_ids       = module.network.private_subnet_ids
-  lambda_security_group_id = module.network.lambda_security_group_id
-  db_secret_arn            = module.database.master_user_secret_arn
-  db_endpoint              = module.database.endpoint
-  db_name                  = module.database.db_name
-  audio_bucket_name        = module.storage.audio_bucket_name
-  audio_bucket_arn         = module.storage.audio_bucket_arn
-  cognito_user_pool_id     = module.auth.user_pool_id
-  cognito_client_id        = module.auth.client_id
+  name_prefix          = var.name_prefix
+  region               = var.region
+  source_dir           = "${path.module}/../../../api/build" # run api/build.sh first — see api/README.md
+  table_names          = module.data.table_names
+  table_arns           = module.data.table_arns
+  audio_bucket_name    = module.storage.audio_bucket_name
+  audio_bucket_arn     = module.storage.audio_bucket_arn
+  cognito_user_pool_id = module.auth.user_pool_id
+  cognito_client_id    = module.auth.client_id
 }
 
 module "pipeline" {
   source = "../../modules/pipeline"
 
-  name_prefix              = var.name_prefix
-  lambda_package_path      = module.api.lambda_package_path
-  lambda_package_hash      = module.api.lambda_package_hash
-  private_subnet_ids       = module.network.private_subnet_ids
-  lambda_security_group_id = module.network.lambda_security_group_id
-  db_secret_arn            = module.database.master_user_secret_arn
-  db_endpoint              = module.database.endpoint
-  db_name                  = module.database.db_name
-  audio_bucket_name        = module.storage.audio_bucket_name
-  audio_bucket_arn         = module.storage.audio_bucket_arn
-  bedrock_model_id         = var.bedrock_model_id
-  bedrock_model_arn        = var.bedrock_model_arn
+  name_prefix         = var.name_prefix
+  lambda_package_path = module.api.lambda_package_path
+  lambda_package_hash = module.api.lambda_package_hash
+  table_names         = module.data.table_names
+  table_arns          = module.data.table_arns
+  audio_bucket_name   = module.storage.audio_bucket_name
+  audio_bucket_arn    = module.storage.audio_bucket_arn
+  bedrock_model_id    = var.bedrock_model_id
+  bedrock_model_arn   = var.bedrock_model_arn
 }

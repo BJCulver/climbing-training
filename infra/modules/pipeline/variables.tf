@@ -10,24 +10,12 @@ variable "lambda_package_hash" {
   type = string
 }
 
-variable "private_subnet_ids" {
+variable "table_names" {
+  type = map(string)
+}
+
+variable "table_arns" {
   type = list(string)
-}
-
-variable "lambda_security_group_id" {
-  type = string
-}
-
-variable "db_secret_arn" {
-  type = string
-}
-
-variable "db_endpoint" {
-  type = string
-}
-
-variable "db_name" {
-  type = string
 }
 
 variable "audio_bucket_name" {
@@ -45,7 +33,7 @@ variable "upload_prefix" {
 }
 
 variable "bedrock_model_id" {
-  description = "Bedrock model ID for the extraction call, e.g. \"anthropic.claude-...\"."
+  description = "Bedrock model ID for the extraction call."
   type        = string
 }
 

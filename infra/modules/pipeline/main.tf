@@ -10,6 +10,13 @@
 # lives under transcripts/ — the S3 notification is scoped to uploads/
 # only, so writing a transcript doesn't re-trigger this same pipeline.
 
+locals {
+  common_env = merge(
+    { for k, v in var.table_names : "TABLE_${upper(k)}" => v },
+    { AUDIO_BUCKET = var.audio_bucket_name },
+  )
+}
+
 resource "aws_lambda_function" "start_transcribe" {
   function_name = "${var.name_prefix}-start-transcribe"
   role          = aws_iam_role.start_transcribe.arn
@@ -22,18 +29,8 @@ resource "aws_lambda_function" "start_transcribe" {
   timeout     = 30
   memory_size = 256
 
-  vpc_config {
-    subnet_ids         = var.private_subnet_ids
-    security_group_ids = [var.lambda_security_group_id]
-  }
-
   environment {
-    variables = {
-      DB_SECRET_ARN = var.db_secret_arn
-      DB_ENDPOINT   = var.db_endpoint
-      DB_NAME       = var.db_name
-      AUDIO_BUCKET  = var.audio_bucket_name
-    }
+    variables = local.common_env
   }
 }
 
@@ -69,19 +66,8 @@ resource "aws_lambda_function" "extract" {
   timeout     = 60
   memory_size = 512
 
-  vpc_config {
-    subnet_ids         = var.private_subnet_ids
-    security_group_ids = [var.lambda_security_group_id]
-  }
-
   environment {
-    variables = {
-      DB_SECRET_ARN    = var.db_secret_arn
-      DB_ENDPOINT      = var.db_endpoint
-      DB_NAME          = var.db_name
-      AUDIO_BUCKET     = var.audio_bucket_name
-      BEDROCK_MODEL_ID = var.bedrock_model_id
-    }
+    variables = merge(local.common_env, { BEDROCK_MODEL_ID = var.bedrock_model_id })
   }
 }
 

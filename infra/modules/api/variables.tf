@@ -7,28 +7,18 @@ variable "region" {
 }
 
 variable "source_dir" {
-  description = "Path to the api/ Python source to zip and deploy as the Lambda package."
+  description = "Path to the built api/ Lambda package directory (see api/build.sh)."
   type        = string
 }
 
-variable "private_subnet_ids" {
-  type = list(string)
+variable "table_names" {
+  description = "Logical -> physical DynamoDB table names; exposed to the Lambda as TABLE_<LOGICAL> env vars."
+  type        = map(string)
 }
 
-variable "lambda_security_group_id" {
-  type = string
-}
-
-variable "db_secret_arn" {
-  type = string
-}
-
-variable "db_endpoint" {
-  type = string
-}
-
-variable "db_name" {
-  type = string
+variable "table_arns" {
+  description = "Table + index ARNs the Lambda may read/write."
+  type        = list(string)
 }
 
 variable "audio_bucket_name" {

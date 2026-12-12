@@ -18,6 +18,6 @@ output "cognito_hosted_ui_domain" {
   value = module.auth.hosted_ui_domain
 }
 
-output "db_endpoint" {
-  value = module.database.endpoint
+output "table_names" {
+  value = module.data.table_names
 }

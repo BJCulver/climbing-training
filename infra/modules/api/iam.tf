@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 resource "aws_iam_role" "lambda_exec" {
   name = "${var.name_prefix}-api-lambda"
 
@@ -13,11 +11,10 @@ resource "aws_iam_role" "lambda_exec" {
   })
 }
 
-# Covers CloudWatch Logs + the ENI create/attach/delete permissions
-# needed for a Lambda attached to a VPC.
-resource "aws_iam_role_policy_attachment" "vpc_access" {
+# CloudWatch Logs only — no VPC, so no ENI permissions needed.
+resource "aws_iam_role_policy_attachment" "basic_execution" {
   role       = aws_iam_role.lambda_exec.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
 resource "aws_iam_role_policy" "api_permissions" {
@@ -28,10 +25,16 @@ resource "aws_iam_role_policy" "api_permissions" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "ReadDbSecret"
-        Effect   = "Allow"
-        Action   = "secretsmanager:GetSecretValue"
-        Resource = var.db_secret_arn
+        Sid    = "AppTables"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
+          "dynamodb:DeleteItem",
+          "dynamodb:Query",
+        ]
+        Resource = var.table_arns
       },
       {
         Sid      = "PresignAudioUploads"

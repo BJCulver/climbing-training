@@ -26,18 +26,11 @@ resource "aws_lambda_function" "api" {
   timeout     = var.lambda_timeout_seconds
   memory_size = var.lambda_memory_mb
 
-  vpc_config {
-    subnet_ids         = var.private_subnet_ids
-    security_group_ids = [var.lambda_security_group_id]
-  }
-
   environment {
-    variables = {
-      DB_SECRET_ARN = var.db_secret_arn
-      DB_ENDPOINT   = var.db_endpoint
-      DB_NAME       = var.db_name
-      AUDIO_BUCKET  = var.audio_bucket_name
-    }
+    variables = merge(
+      { for k, v in var.table_names : "TABLE_${upper(k)}" => v },
+      { AUDIO_BUCKET = var.audio_bucket_name },
+    )
   }
 }
 
