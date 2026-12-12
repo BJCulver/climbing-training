@@ -45,14 +45,14 @@ describe('HistoryPage', () => {
     expect(screen.getByRole('radio', { name: 'Pain' })).toBeChecked()
     expect(screen.getByRole('grid')).toHaveAttribute('data-metric', 'pain')
     expect(segment(/Limit boulder/)).toHaveAttribute('data-level', '1') // pain 1
-    expect(segment(/Prehab, /)).toHaveAttribute('data-level', '3') // pain 6
+    expect(segment(/Prehab, /)).toHaveAttribute('data-level', '6') // pain 6
     expect(segment(/ARC/)).toHaveAttribute('data-level', 'none') // pain not logged
 
     await userEvent.click(screen.getByRole('radio', { name: 'Effort' }))
     expect(screen.getByRole('grid')).toHaveAttribute('data-metric', 'effort')
-    expect(segment(/Limit boulder/)).toHaveAttribute('data-level', '3') // effort 8
-    expect(segment(/Prehab, /)).toHaveAttribute('data-level', '0') // effort 2
-    expect(segment(/ARC/)).toHaveAttribute('data-level', '1') // effort 3
+    expect(segment(/Limit boulder/)).toHaveAttribute('data-level', '8') // effort 8
+    expect(segment(/Prehab, /)).toHaveAttribute('data-level', '2') // effort 2
+    expect(segment(/ARC/)).toHaveAttribute('data-level', '3') // effort 3
     expect(screen.getByRole('heading', { name: 'Effort' })).toBeInTheDocument() // legend follows
   })
 

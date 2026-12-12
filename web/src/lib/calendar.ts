@@ -22,24 +22,16 @@ export function sessionAbbr(s: Pick<Session, 'session_type' | 'extra_types'>): s
 export type ColorMetric = 'pain' | 'effort'
 
 /**
- * Five ordered color levels per metric (0 = lightest), or null when the
- * session has no value for that metric. Pain 0 gets its own level so
- * "no pain" is distinct from "a little".
+ * Color level for a pain or effort value: one level per point on the 0–10
+ * scale (green = 0 … red = 10), or null when the session has no value for
+ * that metric. Out-of-range or fractional values are rounded and clamped.
  */
-export function colorLevel(value: number | null | undefined, metric: ColorMetric): number | null {
+export function colorLevel(value: number | null | undefined): number | null {
   if (value === null || value === undefined) return null
-  if (metric === 'pain') {
-    if (value <= 0) return 0
-    return Math.min(4, Math.ceil(value / 2))
-  }
-  return Math.min(4, Math.max(0, Math.ceil(value / 2) - 1))
+  return Math.min(10, Math.max(0, Math.round(value)))
 }
 
-/** Legend text for each level, matching `colorLevel`'s buckets. */
-export const LEVEL_LABELS: Record<ColorMetric, string[]> = {
-  pain: ['0', '1–2', '3–4', '5–6', '7+'],
-  effort: ['1–2', '3–4', '5–6', '7–8', '9–10'],
-}
+export const LEVELS = Array.from({ length: 11 }, (_, i) => i)
 
 function parse(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)

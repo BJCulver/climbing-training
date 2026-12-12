@@ -25,21 +25,17 @@ describe('sessionAbbr', () => {
 })
 
 describe('colorLevel', () => {
-  it('gives pain 0 its own level and caps at 7+', () => {
-    expect([0, 1, 2, 3, 4, 5, 6, 7, 10].map((v) => colorLevel(v, 'pain'))).toEqual([
-      0, 1, 1, 2, 2, 3, 3, 4, 4,
-    ])
+  it('gives every point on the 0–10 scale its own level', () => {
+    expect([0, 1, 5, 9, 10].map((v) => colorLevel(v))).toEqual([0, 1, 5, 9, 10])
   })
 
-  it('buckets effort in pairs', () => {
-    expect([0, 1, 2, 3, 6, 8, 9, 10].map((v) => colorLevel(v, 'effort'))).toEqual([
-      0, 0, 0, 1, 2, 3, 4, 4,
-    ])
+  it('rounds and clamps odd values', () => {
+    expect([2.4, 2.6, -1, 12].map((v) => colorLevel(v))).toEqual([2, 3, 0, 10])
   })
 
   it('returns null when the value was not logged', () => {
-    expect(colorLevel(null, 'pain')).toBeNull()
-    expect(colorLevel(undefined, 'effort')).toBeNull()
+    expect(colorLevel(null)).toBeNull()
+    expect(colorLevel(undefined)).toBeNull()
   })
 })
 

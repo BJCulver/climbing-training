@@ -1,67 +1,21 @@
 /*
- * History calendar. Color is one-hue-per-metric, ordered light -> dark
- * (pain = red, effort = blue), five levels. Ramps were checked with the
- * dataviz palette validator: lightness monotone, lightest step >= 2:1
- * against the card, and the label ink (dark or white) picked per step by
- * APCA. Dark mode has its own steps, running dark -> light.
+ * History calendar colors: one step per point on the 0–10 scale, green (0)
+ * through yellow (5) to red (10), shared by pain and effort and by light and
+ * dark mode (traffic-light colors mean the same thing on either background).
+ * Generated in OKLCH so steps are even; label ink (dark or white) is picked
+ * per step by APCA contrast.
  */
-.cal,
-.cal-legend {
-  --ink-0: #0b0b0b;
-  --ink-1: #ffffff;
-  --ink-2: #ffffff;
-  --ink-3: #ffffff;
-  --ink-4: #ffffff;
-}
-
-.cal[data-metric='pain'],
-.cal-legend[data-metric='pain'] {
-  --lvl-0: #f4a09a;
-  --lvl-1: #ee7a72;
-  --lvl-2: #e04f48;
-  --lvl-3: #b82a2a;
-  --lvl-4: #7d1a1a;
-}
-
-.cal[data-metric='effort'],
-.cal-legend[data-metric='effort'] {
-  --lvl-0: #84b9f3;
-  --lvl-1: #519ced;
-  --lvl-2: #2370cd;
-  --lvl-3: #17549f;
-  --lvl-4: #0e3d7e;
-}
-
-@media (prefers-color-scheme: dark) {
-  .cal[data-metric='pain'],
-  .cal-legend[data-metric='pain'] {
-    --lvl-0: #a33434;
-    --lvl-1: #c64040;
-    --lvl-2: #e0605a;
-    --lvl-3: #f3918b;
-    --lvl-4: #ffc4bf;
-    --ink-0: #ffffff;
-    --ink-3: #0b0b0b;
-    --ink-4: #0b0b0b;
-  }
-  .cal[data-metric='effort'],
-  .cal-legend[data-metric='effort'] {
-    --lvl-0: #1757ac;
-    --lvl-1: #2370cd;
-    --lvl-2: #4692e8;
-    --lvl-3: #7db6f2;
-    --lvl-4: #b9d9fa;
-    --ink-0: #ffffff;
-    --ink-3: #0b0b0b;
-    --ink-4: #0b0b0b;
-  }
-}
-
-[data-level='0'] { background: var(--lvl-0); color: var(--ink-0); }
-[data-level='1'] { background: var(--lvl-1); color: var(--ink-1); }
-[data-level='2'] { background: var(--lvl-2); color: var(--ink-2); }
-[data-level='3'] { background: var(--lvl-3); color: var(--ink-3); }
-[data-level='4'] { background: var(--lvl-4); color: var(--ink-4); }
+[data-level='0'] { background: #47ab4f; color: #fff; }
+[data-level='1'] { background: #70b444; color: #fff; }
+[data-level='2'] { background: #95bd37; color: #0b0b0b; }
+[data-level='3'] { background: #b7c52b; color: #0b0b0b; }
+[data-level='4'] { background: #d8cc24; color: #0b0b0b; }
+[data-level='5'] { background: #f7d22a; color: #0b0b0b; }
+[data-level='6'] { background: #f8b100; color: #0b0b0b; }
+[data-level='7'] { background: #f49000; color: #0b0b0b; }
+[data-level='8'] { background: #ec6f00; color: #fff; }
+[data-level='9'] { background: #df4d00; color: #fff; }
+[data-level='10'] { background: #cc2827; color: #fff; }
 /* No value logged: neutral and hatched, so it never reads as "low". */
 [data-level='none'] {
   color: var(--text);
@@ -154,8 +108,6 @@
   min-height: 48px;
   padding: 2px;
   border-radius: 6px;
-  /* The card surface, not --surface-2: the ramps' lightest steps are
-     validated for >= 2:1 against it. */
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -196,14 +148,49 @@
 
 /* ---- Legend ---- */
 
-.cal-scale,
+.cal-scale {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 2px;
+}
+
+main .cal-scale li.cal-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.cal-none {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.cal-none .cal-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
 .cal-types {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
 }
 
-main .cal-scale li,
 main .cal-types li {
   display: inline-flex;
   align-items: center;
@@ -211,11 +198,4 @@ main .cal-types li {
   padding: 0;
   border: 0;
   font-size: 0.875rem;
-}
-
-.cal-swatch {
-  display: inline-block;
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
 }

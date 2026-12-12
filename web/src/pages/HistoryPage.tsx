@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { listSessions, type Session } from '../lib/api'
 import {
-  LEVEL_LABELS,
+  LEVELS,
   TYPE_ABBR,
   buildCalendar,
   colorLevel,
@@ -87,7 +87,7 @@ export function HistoryPage() {
                   data-future={day.date > today || undefined}
                 >
                   {day.sessions.map((s) => {
-                    const level = colorLevel(s[metric], metric)
+                    const level = colorLevel(s[metric])
                     return (
                       <button
                         key={s.session_id}
@@ -120,18 +120,16 @@ export function HistoryPage() {
 
       <section className="cal-legend" data-metric={metric}>
         <h2>{metric === 'pain' ? 'Pain' : 'Effort'}</h2>
-        <ul className="cal-scale">
-          {LEVEL_LABELS[metric].map((label, level) => (
-            <li key={label}>
-              <span className="cal-swatch" data-level={level} aria-hidden="true" />
-              {label}
+        <ol className="cal-scale" aria-label={`${metric} 0 to 10`}>
+          {LEVELS.map((level) => (
+            <li key={level} className="cal-swatch" data-level={level}>
+              {level}
             </li>
           ))}
-          <li>
-            <span className="cal-swatch" data-level="none" aria-hidden="true" />
-            not logged
-          </li>
-        </ul>
+        </ol>
+        <p className="cal-none">
+          <span className="cal-swatch" data-level="none" aria-hidden="true" /> not logged
+        </p>
         <h2>Types</h2>
         <ul className="cal-types">
           {SESSION_TYPES.filter((t) => t.value !== 'rest').map((t) => (
