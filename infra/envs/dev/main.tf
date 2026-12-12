@@ -23,6 +23,9 @@ module "storage" {
 
 module "cdn" {
   source = "../../modules/cdn"
+  # Off until AWS verifies the account for CloudFront (new accounts get
+  # AccessDenied on CreateDistribution). Flip enable_cdn in tfvars then.
+  count = var.enable_cdn ? 1 : 0
 
   name_prefix                          = var.name_prefix
   frontend_bucket_name                 = module.storage.frontend_bucket_name

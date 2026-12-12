@@ -3,7 +3,7 @@ output "api_endpoint" {
 }
 
 output "frontend_url" {
-  value = "https://${module.cdn.domain_name}"
+  value = var.enable_cdn ? "https://${module.cdn[0].domain_name}" : null
 }
 
 output "cognito_user_pool_id" {

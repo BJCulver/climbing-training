@@ -43,3 +43,9 @@ variable "bedrock_resource_arns" {
   description = "ARNs the extract Lambda may invoke. For an inference profile, list the profile ARN AND the foundation-model ARN in every region it routes to — Bedrock checks both."
   type        = list(string)
 }
+
+variable "enable_cdn" {
+  description = "Create the CloudFront distribution for the web app. Requires a CloudFront-verified AWS account."
+  type        = bool
+  default     = false
+}
