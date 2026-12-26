@@ -1,6 +1,6 @@
 # Runbook
 
-The dev stack is deployed in account 746866293080 (us-east-1); CloudFront is off until AWS verifies the account (`enable_cdn` in tfvars). Sections still marked TODO cover pieces not live yet.
+The dev stack is deployed in our AWS account (us-east-1); CloudFront is off until AWS verifies the account (`enable_cdn` in tfvars). Sections still marked TODO cover pieces not live yet.
 
 ## One-time setup (local machine)
 
