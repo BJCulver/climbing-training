@@ -3,18 +3,18 @@
  * through yellow (5) to red (10), shared by pain and effort and by light and
  * dark mode (traffic-light colors mean the same thing on either background).
  * Generated in OKLCH so steps are even; label ink (dark or white) is picked
- * per step by APCA contrast.
+ * per step by WCAG contrast, at least 4.5:1 (checked in e2e/colors.e2e.ts).
  */
-[data-level='0'] { background: #47ab4f; color: #fff; }
-[data-level='1'] { background: #70b444; color: #fff; }
+[data-level='0'] { background: #47ab4f; color: #0b0b0b; }
+[data-level='1'] { background: #70b444; color: #0b0b0b; }
 [data-level='2'] { background: #95bd37; color: #0b0b0b; }
 [data-level='3'] { background: #b7c52b; color: #0b0b0b; }
 [data-level='4'] { background: #d8cc24; color: #0b0b0b; }
 [data-level='5'] { background: #f7d22a; color: #0b0b0b; }
 [data-level='6'] { background: #f8b100; color: #0b0b0b; }
 [data-level='7'] { background: #f49000; color: #0b0b0b; }
-[data-level='8'] { background: #ec6f00; color: #fff; }
-[data-level='9'] { background: #df4d00; color: #fff; }
+[data-level='8'] { background: #ec6f00; color: #0b0b0b; }
+[data-level='9'] { background: #df4d00; color: #0b0b0b; }
 [data-level='10'] { background: #cc2827; color: #fff; }
 /* No value logged: neutral and hatched, so it never reads as "low". */
 [data-level='none'] {
