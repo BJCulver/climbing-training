@@ -28,9 +28,9 @@ flowchart LR
     PWA["React PWA (phone browser)"]
   end
 
+  Cloudflare["Cloudflare: static site"] -->|"HTTPS"| PWA
+
   subgraph AWS
-    CF[CloudFront] --> S3Web["S3: static site"]
-    PWA -->|HTTPS| CF
     PWA -->|"OAuth2/PKCE"| Cognito["Cognito User Pool"]
     PWA -->|"HTTPS API calls"| APIGW["API Gateway (HTTP API)"]
     APIGW --> Lambda["Lambda: FastAPI via Mangum"]
@@ -40,10 +40,12 @@ flowchart LR
     S3Audio -->|"S3 event"| LambdaStart["Lambda: start Transcribe job"]
     LambdaStart --> Transcribe["Amazon Transcribe"]
     Transcribe -->|"job-complete event"| EventBridge
-    EventBridge --> LambdaExtract["Lambda: Bedrock extraction"]
-    LambdaExtract --> Bedrock["Bedrock: Claude"]
+    EventBridge --> LambdaExtract["Lambda: extraction"]
     LambdaExtract --> DDB
   end
+
+  LambdaExtract --> Claude["Claude (Anthropic API)"]
+  Lambda -->|"typed notes"| Claude
 </pre>
 
 <script>

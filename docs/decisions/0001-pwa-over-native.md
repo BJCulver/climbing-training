@@ -1,6 +1,6 @@
 # 0001 — Mobile-first PWA over a native app
 
-**Context:** Needed a mobile interface for voice-memo/text session logging. Ben has strong full-stack web experience but has never built a mobile app.
+**Context:** Needed a mobile interface for voice-memo/text session logging. I have strong full-stack web experience but have never built a mobile app.
 
 **Decision:** Build a React PWA (installable, browser mic via MediaRecorder) rather than a native app (Expo/React Native).
 

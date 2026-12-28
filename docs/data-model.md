@@ -1,6 +1,6 @@
 # Data model
 
-DynamoDB, 8 tables, `PAY_PER_REQUEST` billing (see `docs/decisions/0009-dynamodb-over-rds-postgres.md` for why — this replaced an RDS Postgres design that cost ~$60/month sitting idle). Each table's key schema is chosen for the specific access pattern it needs to serve, not generic CRUD — that's the real difference from the relational version this superseded.
+DynamoDB, 8 tables, `PAY_PER_REQUEST` billing (see `docs/decisions/0009-dynamodb-over-rds-postgres.md` for why — this replaced an RDS Postgres design estimated at ~$60/month sitting idle). Each table's key schema is chosen for the specific access pattern it needs to serve, not generic CRUD — that's the real difference from the relational version this superseded.
 
 This is the reference for `api/app/repositories/*.py` — when they diverge, this file is wrong and should be updated.
 
