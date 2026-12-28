@@ -81,10 +81,13 @@ resource "aws_iam_role_policy" "extract_permissions" {
         Resource = "${var.audio_bucket_arn}/transcripts/*"
       },
       {
-        Sid      = "InvokeBedrockClaude"
-        Effect   = "Allow"
-        Action   = "bedrock:InvokeModel"
-        Resource = var.bedrock_resource_arns
+        # Lets Anthropic's API verify it's this function calling, so there's no
+        # API key. Good for nothing else: the token only works for that audience.
+        Sid       = "IdentifyToClaude"
+        Effect    = "Allow"
+        Action    = "sts:GetWebIdentityToken"
+        Resource  = "*"
+        Condition = { "ForAllValues:StringEquals" = { "sts:IdentityTokenAudience" = ["https://api.anthropic.com"] } }
       }
     ]
   })

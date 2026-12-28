@@ -29,7 +29,8 @@ resource "aws_lambda_function" "api" {
   environment {
     variables = merge(
       { for k, v in var.table_names : "TABLE_${upper(k)}" => v },
-      { AUDIO_BUCKET = var.audio_bucket_name, BEDROCK_MODEL_ID = var.bedrock_model_id },
+      { AUDIO_BUCKET = var.audio_bucket_name },
+      var.claude_env,
     )
   }
 }

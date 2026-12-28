@@ -1,18 +1,18 @@
 """
 Lambda handler: triggered by the EventBridge rule on Transcribe job
-completion/failure. Fetches the transcript, asks Bedrock Claude to
+completion/failure. Fetches the transcript, asks Claude to
 extract structured session/workout data from it, and writes a draft —
 never a confirmed fact — for the Review page to show.
 
 `build_extraction_prompt` and `parse_extraction_response` are pure
-(no AWS calls) and unit-tested directly. `invoke_bedrock` and `handler`
-are the thin AWS-calling wrappers around them, exercised with
-moto-mocked S3/Transcribe and a mocked Bedrock client in tests — no
-real Bedrock calls outside the explicit @pytest.mark.eval suite.
+(no outside calls) and unit-tested directly. `handler` is the thin
+wrapper around them, exercised with moto-mocked S3/Transcribe and a fake
+Claude in tests.
 """
 
 import json
 import logging
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -27,6 +27,7 @@ from ..repositories import users as users_repo
 from ..repositories import workouts as workouts_repo
 from ..schemas import ExtractedSession
 from ..session_types import DEFAULT_SESSION_TYPES, types_for
+from .claude import ClaudeError, ask_claude
 from .transcribe import session_id_from_job_name
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ hang_duration_sec, reps, sets, duration_min, top_grade, attempts, edge_mm.
 
 
 class ExtractionParseError(ValueError):
-    """Bedrock's output didn't fit the expected schema."""
+    """Claude's output didn't fit the expected schema."""
 
 
 def _pickable(types: Sequence[SessionTypeDef]) -> list[SessionTypeDef]:
@@ -72,6 +73,12 @@ def build_extraction_prompt(transcript: str, types: Sequence[SessionTypeDef]) ->
     )
 
 
+def _without_code_fence(text: str) -> str:
+    """Models sometimes wrap JSON in ```json ... ``` even when told not to."""
+    match = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL)
+    return match.group(1) if match else text
+
+
 def parse_extraction_response(
     raw_model_output: str, types: Sequence[SessionTypeDef]
 ) -> ExtractedSession:
@@ -83,7 +90,7 @@ def parse_extraction_response(
     success, per "never auto-commit an AI guess as ground truth."
     """
     try:
-        payload = json.loads(raw_model_output)
+        payload = json.loads(_without_code_fence(raw_model_output))
     except json.JSONDecodeError as exc:
         raise ExtractionParseError(f"Model output wasn't valid JSON: {exc}") from exc
 
@@ -99,43 +106,9 @@ def parse_extraction_response(
     return extracted
 
 
-def _reply_text(raw_body: str | bytes) -> str:
-    """
-    The text of a Messages API response. Blocks are picked by type, not
-    position: a reply can start with a thinking block, or have no text at all
-    (a refusal, or max_tokens reached first).
-    """
-    try:
-        body = json.loads(raw_body)
-        text = "".join(b["text"] for b in body["content"] if b["type"] == "text")
-    except (ValueError, KeyError, TypeError) as exc:
-        raise ExtractionParseError(f"Unexpected Bedrock response: {exc!r}") from exc
-    if not text:
-        raise ExtractionParseError(f"No text in reply (stop_reason: {body.get('stop_reason')})")
-    return text
-
-
-def invoke_bedrock(
-    bedrock_client: Any, *, model_id: str, transcript: str, types: Sequence[SessionTypeDef]
-) -> str:
-    body = {
-        "anthropic_version": "bedrock-2023-05-31",
-        "max_tokens": 4096,
-        # Newer models think by default. This is simple extraction, and thinking
-        # would add latency and use up max_tokens before the JSON is finished.
-        "thinking": {"type": "disabled"},
-        "system": EXTRACTION_SYSTEM_PROMPT,
-        "messages": [{"role": "user", "content": build_extraction_prompt(transcript, types)}],
-    }
-    response = bedrock_client.invoke_model(modelId=model_id, body=json.dumps(body))
-    return _reply_text(response["body"].read())
-
-
 def draft_from_text(
     session: Session,
     text: str,
-    bedrock_client: Any,
-    model_id: str,
     types: Sequence[SessionTypeDef],
 ) -> Session:
     """
@@ -148,12 +121,14 @@ def draft_from_text(
     session.ai_processed = True
     try:
         extracted = parse_extraction_response(
-            invoke_bedrock(bedrock_client, model_id=model_id, transcript=text, types=types),
+            ask_claude(
+                system=EXTRACTION_SYSTEM_PROMPT, prompt=build_extraction_prompt(text, types)
+            ),
             types,
         )
-    except (ExtractionParseError, ClientError, BotoCoreError):
-        # Bad model output *or* Bedrock itself unavailable (throttled, no
-        # model access, network): either way the user still has their text
+    except (ExtractionParseError, ClaudeError):
+        # Bad model output *or* Claude itself unavailable (not set up, out of
+        # credit, network): either way the user still has their text
         # and can fill the draft in by hand on the Review page — never leave
         # it stuck at "transcribing" or turn it into a 500.
         logger.exception("Extraction failed for session %s", session.session_id)
@@ -185,7 +160,6 @@ def draft_from_text(
 def handler(event: dict, _context: Any) -> None:
     settings = get_settings()
     s3_client = boto3.client("s3", region_name=settings.aws_region)
-    bedrock_client = boto3.client("bedrock-runtime", region_name=settings.aws_region)
 
     detail = event["detail"]
     job_name = detail["TranscriptionJobName"]
@@ -221,4 +195,4 @@ def handler(event: dict, _context: Any) -> None:
 
     user = users_repo.get(session.user_id)
     types = types_for(user) if user else DEFAULT_SESSION_TYPES
-    draft_from_text(session, transcript, bedrock_client, settings.bedrock_model_id, types)
+    draft_from_text(session, transcript, types)

@@ -47,18 +47,20 @@ variable "web_origin" {
   }
 }
 
-variable "bedrock_model_id" {
-  description = "Bedrock model ID for the extraction call. Pick a current Claude model available in your region/account — check `aws bedrock list-foundation-models` once credentials exist, don't assume a specific ID here."
-  type        = string
-}
-
-variable "bedrock_resource_arns" {
-  description = "ARNs the extract Lambda may invoke. For an inference profile, list the profile ARN AND the foundation-model ARN in every region it routes to — Bedrock checks both."
-  type        = list(string)
-}
-
 variable "enable_cdn" {
   description = "Create the CloudFront distribution for the web app. Requires a CloudFront-verified AWS account."
   type        = bool
   default     = false
+}
+
+variable "claude" {
+  description = "Workload Identity Federation IDs for Anthropic's API. Set in claude.auto.tfvars; null turns AI extraction off. Each rule matches one Lambda's IAM role."
+  type = object({
+    organization_id    = string
+    service_account_id = string
+    workspace_id       = string
+    notes_rule_id      = optional(string)
+    voice_rule_id      = optional(string)
+  })
+  default = null
 }

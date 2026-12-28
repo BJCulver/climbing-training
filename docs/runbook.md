@@ -50,6 +50,19 @@ cd infra/github-deploy && terraform init -backend-config=backend.hcl && terrafor
 
 Then in the GitHub repo's settings: add the secret `AWS_ACCOUNT_ID`, and create the environments `production` (you as required reviewer) and `web`, both limited to the `main` branch.
 
+**Claude.** The Lambdas call Anthropic's API without an API key.
+
+1. In the [Claude Console](https://platform.claude.com), add a little credit and leave auto-reload off.
+2. Let this AWS account issue identity tokens, and get its issuer URL:
+   ```
+   aws iam enable-outbound-web-identity-federation
+   aws iam get-outbound-web-identity-federation-info
+   ```
+3. On the Console's [Workload identity](https://platform.claude.com/keys/workload-identity) page, choose Connect workload > AWS. Use that issuer URL, audience `https://api.anthropic.com`, and only the default workspace. Make one rule per role, since a rule takes one exact role: `arn:aws:iam::<account id>:role/climbing-dev-api-lambda` (typed notes) and `.../climbing-dev-extract-lambda` (voice memos). Both can share a service account. The wizard's test command only works from inside the Lambdas, so skip it.
+4. Put the IDs in `infra/envs/dev/claude.auto.tfvars`, merge, and deploy from a computer (this changes permissions, so GitHub's deploy can't do it the first time).
+
+If drafts come back "couldn't read this automatically", the reason is in the function's log; for sign-in problems, see the History tab on the Workload identity page.
+
 **Cloudflare.**
 
 1. Create a free account, open Workers & Pages once, and note your `workers.dev` subdomain and account ID.
@@ -68,4 +81,4 @@ After the first apply, once you have a user id: `cd api && .venv/bin/python -m s
 
 ## Logs / alarms
 
-TODO once there's anything running — CloudWatch log group names, any alarms worth setting up (Lambda errors, DynamoDB throttles, Transcribe/Bedrock failures in the AI pipeline).
+TODO once there's anything running — CloudWatch log group names, any alarms worth setting up (Lambda errors, DynamoDB throttles, Transcribe/Claude failures in the AI pipeline).

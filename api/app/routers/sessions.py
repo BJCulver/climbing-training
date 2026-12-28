@@ -30,10 +30,6 @@ def _owned_session(session_id: uuid.UUID, user: User) -> Session:
     return session
 
 
-def get_bedrock_client(settings: Settings = Depends(get_settings)):
-    return boto3.client("bedrock-runtime", region_name=settings.aws_region)
-
-
 @router.post("", response_model=SessionRead, status_code=201)
 def create_session(body: SessionCreate, user: User = Depends(current_user)) -> Session:
     require_known(user, [body.session_type, *body.extra_types])
@@ -49,8 +45,6 @@ def create_session(body: SessionCreate, user: User = Depends(current_user)) -> S
 def create_from_note(
     body: NoteCreate,
     user: User = Depends(current_user),
-    settings: Settings = Depends(get_settings),
-    bedrock_client=Depends(get_bedrock_client),
 ) -> Session:
     """A pasted/typed note -> AI draft for review. Same extraction as voice memos, minus Transcribe."""
     session = Session(
@@ -59,9 +53,7 @@ def create_from_note(
         schedule_week_start=_week_start_for(user.user_id, body.date),
         ai_status=AiStatus.transcribing,
     )
-    return draft_from_text(
-        session, body.text, bedrock_client, settings.bedrock_model_id, types_for(user)
-    )
+    return draft_from_text(session, body.text, types_for(user))
 
 
 @router.get("/{session_id}", response_model=SessionRead)

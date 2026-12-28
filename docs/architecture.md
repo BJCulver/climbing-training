@@ -1,6 +1,6 @@
 # Architecture
 
-Mobile-first PWA → AWS (API Gateway + Lambda + DynamoDB), with an async voice-memo → Transcribe → Bedrock (Claude) pipeline for AI-assisted session logging. No VPC — see `docs/decisions/0009-dynamodb-over-rds-postgres.md` for why: removing RDS removed the only thing that needed private networking in the first place.
+Mobile-first PWA → AWS (API Gateway + Lambda + DynamoDB), with an async voice-memo → Transcribe → Claude pipeline for AI-assisted session logging. No VPC — see `docs/decisions/0009-dynamodb-over-rds-postgres.md` for why: removing RDS removed the only thing that needed private networking in the first place.
 
 ```mermaid
 flowchart LR
@@ -20,8 +20,8 @@ flowchart LR
     S3Audio -->|"S3 event"| LambdaStart["Lambda: start Transcribe job"]
     LambdaStart --> Transcribe["Amazon Transcribe"]
     Transcribe -->|"job-complete event"| EventBridge
-    EventBridge --> LambdaExtract["Lambda: Bedrock extraction"]
-    LambdaExtract --> Bedrock["Bedrock: Claude"]
+    EventBridge --> LambdaExtract["Lambda: extraction"]
+    LambdaExtract --> Claude["Claude (Anthropic API)"]
     LambdaExtract --> DDB
   end
 ```
@@ -41,9 +41,9 @@ This is asynchronous — a Transcribe job takes real wall-clock time, so this is
 
 1. PWA asks the API for a presigned S3 PUT URL, then uploads the audio file directly to S3 (keeps large files off the Lambda request path).
 2. The S3 upload event triggers a Lambda that starts an Amazon Transcribe job and writes a `sessions` item with `ai_status = "transcribing"`.
-3. Transcribe's job-completion event (via EventBridge) triggers a Lambda that fetches the transcript and calls **Bedrock Claude** with a tool-use/structured-output prompt, extracting session_type/duration/effort/pain/exercises into the `sessions`/`workout_entries` shape. Sets `ai_status = "ready_for_review"`.
+3. Transcribe's job-completion event (via EventBridge) triggers a Lambda that fetches the transcript and calls **Claude** (Anthropic's API, see `docs/decisions/0011-anthropic-api-over-bedrock.md`), extracting session_type/duration/effort/pain/exercises into the `sessions`/`workout_entries` shape. Sets `ai_status = "ready_for_review"`.
 4. The PWA's **Review** page shows the AI's draft next to the raw transcript. Nothing is treated as ground truth until confirmed/edited there — training data accuracy matters more than saving a tap.
-5. A typed (non-audio) note skips straight to step 3 — no Transcribe needed, just the Bedrock extraction call.
+5. A typed (non-audio) note skips straight to step 3 — no Transcribe needed, just the extraction call.
 
 ## Why these choices
 

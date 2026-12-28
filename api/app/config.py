@@ -25,7 +25,15 @@ class Settings(BaseSettings):
     table_test_results: str = "climbing-dev-test-results"
 
     audio_bucket: str | None = None
-    bedrock_model_id: str | None = None
+
+    # See app/services/claude.py. The IDs aren't secret; the API key is, and is
+    # only for local dev.
+    anthropic_model: str = "claude-haiku-5-5"
+    anthropic_federation_rule_id: str | None = None
+    anthropic_organization_id: str | None = None
+    anthropic_service_account_id: str | None = None
+    anthropic_workspace_id: str | None = None
+    anthropic_api_key: str | None = None
 
     # Local dev only — see app/auth.py. Ignored behind API Gateway.
     dev_auth_user_sub: str | None = None

@@ -32,12 +32,7 @@ variable "upload_prefix" {
   default     = "uploads/"
 }
 
-variable "bedrock_model_id" {
-  description = "Bedrock model ID for the extraction call."
-  type        = string
-}
-
-variable "bedrock_resource_arns" {
-  description = "ARNs the extract Lambda may invoke. For an inference profile, list the profile ARN AND the foundation-model ARN in every region it routes to — Bedrock checks both."
-  type        = list(string)
+variable "claude_env" {
+  description = "ANTHROPIC_* env vars for app/services/claude.py; empty when AI extraction isn't set up."
+  type        = map(string)
 }

@@ -35,17 +35,10 @@ encrypt      = true
 HCL
 
 if [ "$1" = dev ]; then
-  model=us.anthropic.claude-haiku-5-5
   cat > terraform.tfvars <<HCL
 $MARK
 bucket_suffix                   = "$account"
 cognito_hosted_ui_domain_prefix = "climbing-app-dev-bjculver"
-
-bedrock_model_id = "$model"
-bedrock_resource_arns = [
-  "arn:aws:bedrock:us-east-1:$account:inference-profile/$model",
-  "arn:aws:bedrock:*::foundation-model/${model#us.}",
-]
 HCL
 else
   printf '%s\nstate_bucket = "%s"\n' "$MARK" "$bucket" > terraform.tfvars
