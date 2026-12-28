@@ -1,7 +1,6 @@
 """
 Seeds Cycle 1 (Dec 2026 - Apr 2027) — ported from the Google Sheet
-built during planning (docs/planning/climbing-coaching-conversation.md;
-docs/data-model.md documents the mapping in detail).
+built during planning (docs/data-model.md documents the mapping in detail).
 
 This is Phase 2 of the plan ("port the plan data") as code: the Block
 Templates library, the Schedule mapping calendar weeks to those
