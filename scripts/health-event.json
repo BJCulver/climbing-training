@@ -1,0 +1,12 @@
+{
+  "version": "2.0",
+  "routeKey": "GET /{proxy+}",
+  "rawPath": "/health",
+  "rawQueryString": "",
+  "headers": { "host": "deploy-check" },
+  "requestContext": {
+    "http": { "method": "GET", "path": "/health", "protocol": "HTTP/1.1", "sourceIp": "127.0.0.1", "userAgent": "deploy-check" },
+    "stage": "$default"
+  },
+  "isBase64Encoded": false
+}

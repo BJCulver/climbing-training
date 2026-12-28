@@ -9,13 +9,19 @@ This grew out of a Google Sheet (see `docs/planning/climbing-coaching-conversati
 ```
 infra/   Terraform — all AWS resources
 api/     Python/FastAPI backend (Lambda via Mangum)
-web/     React/TypeScript PWA (Vite)
-e2e/     Playwright, critical-path specs only
+web/     React/TypeScript PWA (Vite), with browser tests in web/e2e
+scripts/ set up a computer, deploy checks
 docs/    architecture, data model, decisions (ADRs), runbook
 ```
 
 See `docs/architecture.md` for the system diagram and `docs/decisions/` for why things are built this way.
 
-## Status
+## Getting started
 
-Early scaffolding. Nothing is deployed yet — see `docs/runbook.md` for the deploy process once there's something to deploy.
+```
+scripts/setup.sh           # once: installs everything inside this folder
+source scripts/env.sh      # in each new terminal
+cd web && npm run dev
+```
+
+Deploys run from GitHub (Actions > deploy). See `docs/runbook.md` for both.

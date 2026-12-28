@@ -34,6 +34,7 @@ override.tf.json
 .env.*
 !.env.example
 !**/.env.example
+!web/.env
 *.pem
 *.key
 
@@ -41,3 +42,6 @@ override.tf.json
 .DS_Store
 .vscode/
 .idea/
+
+# Tools installed by scripts/setup.sh
+.tools/

@@ -1,3 +1,10 @@
+locals {
+  web_origins     = var.web_origin == null ? [] : [var.web_origin]
+  callback_urls   = concat(var.callback_urls, [for o in local.web_origins : "${o}/callback"])
+  logout_urls     = concat(var.logout_urls, [for o in local.web_origins : "${o}/"])
+  allowed_origins = concat(var.cors_allowed_origins, local.web_origins)
+}
+
 module "data" {
   source = "../../modules/data"
 
@@ -9,8 +16,8 @@ module "auth" {
 
   name_prefix             = var.name_prefix
   hosted_ui_domain_prefix = var.cognito_hosted_ui_domain_prefix
-  callback_urls           = var.callback_urls
-  logout_urls             = var.logout_urls
+  callback_urls           = local.callback_urls
+  logout_urls             = local.logout_urls
 }
 
 module "storage" {
@@ -18,7 +25,7 @@ module "storage" {
 
   name_prefix     = var.name_prefix
   bucket_suffix   = var.bucket_suffix
-  allowed_origins = var.cors_allowed_origins
+  allowed_origins = local.allowed_origins
 
   create_frontend_bucket = var.enable_cdn
 }
@@ -47,7 +54,7 @@ module "api" {
   audio_bucket_arn      = module.storage.audio_bucket_arn
   cognito_user_pool_id  = module.auth.user_pool_id
   cognito_client_id     = module.auth.client_id
-  cors_allowed_origins  = var.cors_allowed_origins
+  cors_allowed_origins  = local.allowed_origins
   bedrock_model_id      = var.bedrock_model_id
   bedrock_resource_arns = var.bedrock_resource_arns
 }
