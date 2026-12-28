@@ -1,23 +1,4 @@
-import type { Session, SessionType } from './api'
-
-/** Short codes for the calendar boxes; full names are in the legend and details. */
-export const TYPE_ABBR: Record<SessionType, string> = {
-  aerobic_arc: 'ARC',
-  rope_day: 'RD',
-  limit_boulder: 'LB',
-  strength_board: 'SB',
-  power_endurance: 'PE',
-  fingerboard: 'FB',
-  prehab: 'PH',
-  rest: 'RST',
-  other: 'OTH',
-}
-
-/** "LB+FB" — the main type first, then anything ticked under "also did". */
-export function sessionAbbr(s: Pick<Session, 'session_type' | 'extra_types'>): string {
-  const types = [s.session_type, ...s.extra_types].filter((t): t is SessionType => !!t)
-  return types.length ? types.map((t) => TYPE_ABBR[t]).join('+') : '?'
-}
+import type { Session } from './api'
 
 export type ColorMetric = 'pain' | 'effort'
 

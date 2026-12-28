@@ -9,14 +9,19 @@ import {
   type Session,
   type SessionType,
 } from '../lib/api'
-import { SESSION_TYPES, localDate, sessionTypeLabel } from '../lib/constants'
+import { localDate } from '../lib/constants'
 import { VoiceRecorder } from '../lib/recorder'
+import { pickableTypes, typeLabel, useSessionTypes } from '../lib/sessionTypes'
 
 export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   const [sessions, setSessions] = useState<Session[]>([])
   // Local date, not toISOString() (UTC) — an evening session would default to tomorrow.
   const [date, setDate] = useState(localDate)
-  const [sessionType, setSessionType] = useState<SessionType>('aerobic_arc')
+  const { types } = useSessionTypes()
+  const options = pickableTypes(types)
+  // Until one is picked, the first in the list — which can change once the list loads.
+  const [pickedType, setSessionType] = useState<SessionType | null>(null)
+  const sessionType = pickedType ?? options[0]?.key ?? null
   const [extraTypes, setExtraTypes] = useState<SessionType[]>([])
   const [duration, setDuration] = useState('')
   const [effort, setEffort] = useState('')
@@ -100,9 +105,9 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
 
         <label>
           Session type
-          <select value={sessionType} onChange={(e) => setSessionType(e.target.value as SessionType)}>
-            {SESSION_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
+          <select value={sessionType ?? ''} onChange={(e) => setSessionType(e.target.value)}>
+            {options.map((t) => (
+              <option key={t.key} value={t.key}>
                 {t.label}
               </option>
             ))}
@@ -170,9 +175,9 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
         <ul>
           {sessions.map((session) => (
             <li key={session.session_id}>
-              {session.date} — {sessionTypeLabel(session.session_type)}
+              {session.date} — {typeLabel(types, session.session_type)}
               {session.extra_types.length > 0 &&
-                ` + ${session.extra_types.map(sessionTypeLabel).join(', ')}`}
+                ` + ${session.extra_types.map((k) => typeLabel(types, k)).join(', ')}`}
               {session.effort != null ? ` — effort ${session.effort}/10` : ''}
             </li>
           ))}

@@ -1,21 +1,3 @@
-import type { SessionType } from './api'
-
-export const SESSION_TYPES: { value: SessionType; label: string }[] = [
-  { value: 'aerobic_arc', label: 'ARC' },
-  { value: 'rope_day', label: 'Rope day' },
-  { value: 'limit_boulder', label: 'Limit boulder' },
-  { value: 'strength_board', label: 'Board / strength' },
-  { value: 'power_endurance', label: 'Power endurance' },
-  { value: 'fingerboard', label: 'Fingerboard' },
-  { value: 'prehab', label: 'Prehab' },
-  { value: 'rest', label: 'Rest' },
-  { value: 'other', label: 'Other' },
-]
-
-export function sessionTypeLabel(value: string | null | undefined): string {
-  return SESSION_TYPES.find((t) => t.value === value)?.label ?? 'Untyped'
-}
-
 /**
  * Measurement presets. Metric keys match the ones the AI extraction prompt
  * is told to use (api/app/services/extract.py), so manual and AI-logged

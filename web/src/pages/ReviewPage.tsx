@@ -9,8 +9,8 @@ import {
   type SessionType,
   type WorkoutEntryInput,
 } from '../lib/api'
-import { SESSION_TYPES } from '../lib/constants'
 import { metricsToText, textToMetrics } from '../lib/metricsText'
+import { pickableTypes, useSessionTypes } from '../lib/sessionTypes'
 
 interface EntryDraft {
   exercise: string
@@ -18,6 +18,7 @@ interface EntryDraft {
 }
 
 function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
+  const { types } = useSessionTypes()
   const [sessionType, setSessionType] = useState<SessionType | ''>(draft.session_type ?? '')
   const [extraTypes, setExtraTypes] = useState<SessionType[]>(draft.extra_types)
   const [duration, setDuration] = useState(draft.duration_min?.toString() ?? '')
@@ -77,10 +78,10 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
         <>
           <label>
             Session type
-            <select value={sessionType} onChange={(e) => setSessionType(e.target.value as SessionType)}>
+            <select value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
               <option value="">(none)</option>
-              {SESSION_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
+              {pickableTypes(types, [draft.session_type ?? null]).map((t) => (
+                <option key={t.key} value={t.key}>
                   {t.label}
                 </option>
               ))}

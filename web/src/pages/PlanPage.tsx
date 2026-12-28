@@ -13,16 +13,17 @@ import {
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { getAllWeeks, updateTarget, type SessionType } from '../lib/api'
+import { getAllWeeks, updateTarget, type WeekPlan } from '../lib/api'
 import { localDate } from '../lib/constants'
 import {
-  PLAN_COLUMNS,
   buildRows,
   cellDisplay,
   parseTarget,
+  planColumns,
   shortBlockName,
   type PlanRow,
 } from '../lib/planGrid'
+import { useSessionTypes } from '../lib/sessionTypes'
 import './PlanPage.css'
 
 // Only what this grid uses — AllCommunityModule roughly triples the bundle.
@@ -41,17 +42,20 @@ ModuleRegistry.registerModules([
  * cell changes that template week's target.
  */
 export function PlanPage() {
-  const [rows, setRows] = useState<PlanRow[] | null>(null)
+  const { types } = useSessionTypes()
+  const [weeks, setWeeks] = useState<WeekPlan[] | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
   const load = useCallback(() => {
-    const today = localDate()
-    getAllWeeks(today)
-      .then((weeks) => setRows(buildRows(weeks, today)))
+    getAllWeeks(localDate())
+      .then(setWeeks)
       .catch((e: Error) => setMessage(`Couldn't load the plan: ${e.message}`))
   }, [])
 
   useEffect(load, [load])
+
+  const columns = useMemo(() => planColumns(types, weeks ?? []), [types, weeks])
+  const rows = useMemo(() => weeks && buildRows(weeks, localDate(), columns), [weeks, columns])
 
   const columnDefs = useMemo<ColDef<PlanRow>[]>(
     () => [
@@ -70,7 +74,7 @@ export function PlanPage() {
               (p.data.sharedWith ? ` — shares targets with ${p.data.sharedWith} other week(s)` : '')
             : '',
       },
-      ...PLAN_COLUMNS.map<ColDef<PlanRow>>(({ value, label }) => ({
+      ...columns.map<ColDef<PlanRow>>(({ key: value, label }) => ({
         headerName: label,
         colId: value,
         width: 92,
@@ -83,14 +87,14 @@ export function PlanPage() {
         },
       })),
     ],
-    [],
+    [columns],
   )
 
   // readOnlyEdit: the grid never mutates its own rows — it hands us the edit,
   // we save it, then reload from the server (the source of truth).
   async function onCellEditRequest(event: CellEditRequestEvent<PlanRow>) {
     const row = event.data
-    const sessionType = event.colDef.colId as SessionType
+    const sessionType = event.colDef.colId!
     const parsed = parseTarget(String(event.newValue ?? ''))
     if (!parsed) {
       setMessage(`"${event.newValue}" isn't a target — use a number like 2, or a range like 1-3.`)

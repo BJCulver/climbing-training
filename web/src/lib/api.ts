@@ -7,16 +7,16 @@
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
-export type SessionType =
-  | 'aerobic_arc'
-  | 'rope_day'
-  | 'limit_boulder'
-  | 'strength_board'
-  | 'power_endurance'
-  | 'fingerboard'
-  | 'prehab'
-  | 'rest'
-  | 'other'
+/** A key into the user's own list of session types (see lib/sessionTypes.ts). */
+export type SessionType = string
+
+export interface SessionTypeDef {
+  key: SessionType
+  label: string
+  abbr: string
+  tracked: boolean // plan column, and called out when done unplanned
+  archived: boolean // hidden from pickers; past sessions still show it
+}
 
 export interface SessionCreate {
   date: string
@@ -116,6 +116,16 @@ export function setAuthToken(token: string | null): void {
   authToken = token
 }
 
+/** A failed call. `detail` is the API's own sentence for the user, when it sent one. */
+export class ApiError extends Error {
+  detail: string | null
+
+  constructor(message: string, detail: string | null) {
+    super(message)
+    this.detail = detail
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await send(path, init)
   return response.json() as Promise<T>
@@ -131,7 +141,12 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
     },
   })
   if (!response.ok) {
-    throw new Error(`${init?.method ?? 'GET'} ${path} failed: ${response.status}`)
+    // Validation errors (422) send a list of problems instead of a sentence.
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+    throw new ApiError(
+      `${init?.method ?? 'GET'} ${path} failed: ${response.status}`,
+      typeof body?.detail === 'string' ? body.detail : null,
+    )
   }
   return response
 }
@@ -202,6 +217,21 @@ export const createFromNote = (date: string, text: string) =>
 
 export const createWorkoutEntry = (body: WorkoutEntryInput & { date: string }) =>
   request<WorkoutEntry>('/workout-entries', post(body))
+
+export const listSessionTypes = () => request<SessionTypeDef[]>('/session-types')
+
+export const createSessionType = (body: Pick<SessionTypeDef, 'label' | 'abbr' | 'tracked'>) =>
+  request<SessionTypeDef>('/session-types', post(body))
+
+export const updateSessionType = (key: SessionType, changes: Partial<Omit<SessionTypeDef, 'key'>>) =>
+  request<SessionTypeDef>(`/session-types/${key}`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  })
+
+export async function deleteSessionType(key: SessionType): Promise<void> {
+  await send(`/session-types/${key}`, { method: 'DELETE' })
+}
 
 export const getWeekPlan = (today: string) => request<WeekPlan | null>(`/plan/week?today=${today}`)
 

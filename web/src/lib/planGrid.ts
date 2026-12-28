@@ -3,11 +3,21 @@
  * "2" / "1-3" cell text to and from {count, max_count}. Kept out of the
  * component so the grid's logic is tested without rendering AG Grid.
  */
-import type { PlanTarget, SessionType, TargetStatus, WeekPlan } from './api'
-import { SESSION_TYPES } from './constants'
+import type { PlanTarget, SessionType, SessionTypeDef, TargetStatus, WeekPlan } from './api'
 
-/** Rest/other are never planned, so they get no column. */
-export const PLAN_COLUMNS = SESSION_TYPES.filter((t) => t.value !== 'rest' && t.value !== 'other')
+/**
+ * Types that get a column: the visible ones that count toward the plan, plus
+ * any other the plan or your progress still uses, so no target is ever unseen.
+ */
+export function planColumns(types: SessionTypeDef[], weeks: WeekPlan[]): SessionTypeDef[] {
+  const used = new Set(
+    weeks.flatMap((w) => [
+      ...w.prescription.targets.map((t) => t.session_type),
+      ...Object.keys(w.adherence.unplanned),
+    ]),
+  )
+  return types.filter((t) => (t.tracked && !t.archived) || used.has(t.key))
+}
 
 const SHORT_BLOCK_NAMES: Record<string, string> = {
   'Aerobic Base': 'Base',
@@ -64,7 +74,7 @@ export interface PlanRow {
   cells: Partial<Record<SessionType, PlanCell>>
 }
 
-export function buildRows(weeks: WeekPlan[], today: string): PlanRow[] {
+export function buildRows(weeks: WeekPlan[], today: string, columns: SessionTypeDef[]): PlanRow[] {
   const usage = new Map<string, number>()
   const key = (w: WeekPlan) => `${w.week.block_template_id}#${w.week.week_number}`
   for (const w of weeks) usage.set(key(w), (usage.get(key(w)) ?? 0) + 1)
@@ -73,7 +83,7 @@ export function buildRows(weeks: WeekPlan[], today: string): PlanRow[] {
     const started = w.week.week_start_date <= today
     const progress = new Map(w.adherence.targets.map((t) => [t.session_type, t]))
     const cells: PlanRow['cells'] = {}
-    for (const { value } of PLAN_COLUMNS) {
+    for (const { key: value } of columns) {
       const target = w.prescription.targets.find((t) => t.session_type === value)
       const p = progress.get(value)
       const doneUnplanned = w.adherence.unplanned[value]
