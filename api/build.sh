@@ -18,4 +18,10 @@ uv pip install -r requirements.txt --target build --python-platform x86_64-manyl
 
 cp -r app build/
 
+# Lambda can't save compiled files, so without these it recompiles every library
+# on each cold start. unchecked-hash: Terraform's zip changes file dates, which
+# would make Python ignore the usual kind.
+uv run --no-project --python 3.12 python -m compileall -q -f -j 0 \
+    --invalidation-mode unchecked-hash build
+
 echo "Built build/ ($(du -sh build | cut -f1))"
