@@ -56,6 +56,7 @@ app/
 scripts/
   local_tables.py  Table key schemas (mirrors Terraform) + local creation
   seed_cycle_1.py  Ports the Cycle 1 plan from the original spreadsheet
+  e2e_server.py    This API on in-memory AWS, for the browser tests in ../web/e2e
 tests/
 ```
 

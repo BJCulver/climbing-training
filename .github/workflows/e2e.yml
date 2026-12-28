@@ -1,0 +1,43 @@
+name: e2e
+
+on:
+  pull_request:
+    paths: ["api/**", "web/**", ".github/workflows/e2e.yml"]
+  push:
+    branches: [main]
+    paths: ["api/**", "web/**", ".github/workflows/e2e.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install the API
+        working-directory: api
+        run: uv venv .venv --python 3.12 && uv pip install -r requirements-dev.txt --python .venv/bin/python
+
+      - name: Install the web app
+        working-directory: web
+        run: npm ci
+
+      # Real app + real API; AWS is moto, in memory. No credentials involved.
+      - name: End-to-end tests
+        working-directory: web
+        run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results
+          path: web/e2e/results
