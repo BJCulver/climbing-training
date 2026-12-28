@@ -44,8 +44,9 @@ variable "lambda_timeout_seconds" {
 }
 
 variable "lambda_memory_mb" {
-  type    = number
-  default = 512
+  description = "Lambda's CPU share grows with memory; 1769 MB is one full CPU. At 512 the first note after a quiet spell took 17s of the 29s allowed."
+  type        = number
+  default     = 1769
 }
 
 variable "cors_allowed_origins" {
