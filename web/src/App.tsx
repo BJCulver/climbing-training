@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { listDrafts, setAuthToken } from './lib/api'
+import { listDrafts, setTokenSource } from './lib/api'
 import {
   completeLogin,
   configFromEnv,
@@ -32,7 +32,7 @@ export default function App({ config: configProp }: { config?: AuthConfig }) {
           window.history.replaceState(null, '', '/')
         }
         const token = await getAccessToken(config)
-        setAuthToken(token)
+        setTokenSource(() => getAccessToken(config))
         if (!cancelled) setAuth(token ? { status: 'signed-in' } : { status: 'signed-out' })
       } catch (error) {
         window.history.replaceState(null, '', '/')
@@ -65,7 +65,7 @@ export default function App({ config: configProp }: { config?: AuthConfig }) {
     <SessionTypesProvider>
       <SignedInApp
         onSignOut={() => {
-          setAuthToken(null)
+          setTokenSource(null)
           logout(config)
         }}
       />

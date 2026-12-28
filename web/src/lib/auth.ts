@@ -74,6 +74,9 @@ export async function login(
   navigate(`${config.domain}/oauth2/authorize?${params}`)
 }
 
+/** Cognito answered and said no, as opposed to being unreachable. */
+class TokenRejectedError extends Error {}
+
 async function tokenRequest(config: AuthConfig, body: Record<string, string>): Promise<StoredTokens> {
   const response = await fetch(`${config.domain}/oauth2/token`, {
     method: 'POST',
@@ -81,7 +84,9 @@ async function tokenRequest(config: AuthConfig, body: Record<string, string>): P
     body: new URLSearchParams({ client_id: config.clientId, ...body }),
   })
   if (!response.ok) {
-    throw new Error(`Token request failed: ${response.status}`)
+    const message = `Token request failed: ${response.status}`
+    const rejected = response.status === 400 || response.status === 401
+    throw rejected ? new TokenRejectedError(message) : new Error(message)
   }
   const json = (await response.json()) as {
     access_token: string
@@ -148,7 +153,13 @@ async function exchangeCallback(config: AuthConfig, callbackUrl: string): Promis
   )
 }
 
-/** A valid access token, refreshing if it's within a minute of expiry; null if signed out. */
+// Several API calls often start together; they share one renewal.
+let renewal: Promise<string | null> | null = null
+
+/**
+ * A valid access token, refreshing if it's within a minute of expiry; null if
+ * signed out. Throws, still signed in, if Cognito can't be reached to renew it.
+ */
 export async function getAccessToken(config: AuthConfig): Promise<string | null> {
   const tokens = loadTokens()
   if (!tokens) return null
@@ -157,15 +168,23 @@ export async function getAccessToken(config: AuthConfig): Promise<string | null>
     localStorage.removeItem(TOKENS_KEY)
     return null
   }
+  renewal ??= renew(config, tokens.refreshToken).finally(() => (renewal = null))
+  return renewal
+}
+
+async function renew(config: AuthConfig, refreshToken: string): Promise<string | null> {
   try {
     const refreshed = await tokenRequest(config, {
       grant_type: 'refresh_token',
-      refresh_token: tokens.refreshToken,
+      refresh_token: refreshToken,
     })
+    // Signed out while this was in flight: don't sign back in.
+    if (!loadTokens()) return null
     // Cognito doesn't return a new refresh token on refresh; keep the old one.
-    saveTokens({ ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken })
+    saveTokens({ ...refreshed, refreshToken: refreshed.refreshToken ?? refreshToken })
     return refreshed.accessToken
-  } catch {
+  } catch (error) {
+    if (!(error instanceof TokenRejectedError)) throw error
     localStorage.removeItem(TOKENS_KEY)
     return null
   }

@@ -1,8 +1,8 @@
 /**
  * Typed client for the FastAPI backend. The API identifies the caller
  * from the Cognito token (API Gateway verifies it), so no call here
- * passes a user id. setAuthToken() is how the login flow hands the token
- * over; locally the API can run with DEV_AUTH_USER_SUB instead.
+ * passes a user id. setTokenSource() is how the login flow provides the
+ * token, asked for on every call so an expired one gets renewed; locally the API can run with DEV_AUTH_USER_SUB instead.
  */
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
@@ -110,10 +110,11 @@ export interface TestResult {
   recorded_date: string | null
 }
 
-let authToken: string | null = null
+type TokenSource = () => Promise<string | null>
+let getToken: TokenSource = async () => null
 
-export function setAuthToken(token: string | null): void {
-  authToken = token
+export function setTokenSource(source: TokenSource | null): void {
+  getToken = source ?? (async () => null)
 }
 
 /** A failed call. `detail` is the API's own sentence for the user, when it sent one. */
@@ -132,14 +133,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function send(path: string, init?: RequestInit): Promise<Response> {
+  const token = await getToken()
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },
   })
+  if (response.status === 401) {
+    const message = 'Your sign-in has expired. Reload the app to sign in again.'
+    throw new ApiError(message, message)
+  }
   if (!response.ok) {
     // Validation errors (422) send a list of problems instead of a sentence.
     const body = (await response.json().catch(() => null)) as { detail?: unknown } | null

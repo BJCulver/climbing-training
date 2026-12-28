@@ -6,12 +6,12 @@ import {
   createSession,
   listSessions,
   presignUpload,
-  setAuthToken,
+  setTokenSource,
   uploadAudio,
 } from './api'
 
 describe('api client', () => {
-  afterEach(() => setAuthToken(null))
+  afterEach(() => setTokenSource(null))
 
   it('sends the bearer token once one is set, and none before', async () => {
     const seen: (string | null)[] = []
@@ -23,10 +23,19 @@ describe('api client', () => {
     )
 
     await listSessions()
-    setAuthToken('abc.def.ghi')
+    setTokenSource(async () => 'abc.def.ghi')
     await listSessions()
 
     expect(seen).toEqual([null, 'Bearer abc.def.ghi'])
+  })
+
+  it('explains an expired sign-in', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, () =>
+        HttpResponse.json({ message: 'Unauthorized' }, { status: 401 }),
+      ),
+    )
+    await expect(listSessions()).rejects.toThrow(/sign-in has expired/)
   })
 
   it('listSessions returns the parsed JSON array', async () => {

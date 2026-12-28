@@ -131,4 +131,30 @@ describe('App', () => {
     expect(assign).toHaveBeenCalledWith(expect.stringContaining('/logout?'))
     vi.unstubAllGlobals()
   })
+
+  it('renews an expired sign-in while the app stays open', async () => {
+    const seen: (string | null)[] = []
+    server.use(
+      http.post(`${config.domain}/oauth2/token`, () =>
+        HttpResponse.json({ access_token: 'renewed', expires_in: 3600 }),
+      ),
+      http.get(`${API_BASE_URL}/sessions`, ({ request }) => {
+        seen.push(request.headers.get('Authorization'))
+        return HttpResponse.json([])
+      }),
+    )
+    signIn()
+    render(<App config={config} />)
+    await vi.waitFor(() => expect(seen).toContain('Bearer tok'))
+
+    // An hour later, without a reload.
+    localStorage.setItem(
+      'climbing.auth.tokens',
+      JSON.stringify({ accessToken: 'tok', refreshToken: 'r', expiresAt: Date.now() - 1 }),
+    )
+    seen.length = 0
+    await userEvent.click(screen.getByRole('button', { name: 'Log' }))
+    await vi.waitFor(() => expect(seen).toContain('Bearer renewed'))
+    expect(seen).not.toContain('Bearer tok')
+  })
 })

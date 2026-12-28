@@ -132,4 +132,43 @@ describe('LogPage', () => {
     render(<LogPage />)
     expect(await screen.findByText(/Limit boulder \+ Prehab/)).toBeInTheDocument()
   })
+
+  it('says so when a session could not be saved, and keeps what was typed', async () => {
+    server.use(http.post(`${API_BASE_URL}/sessions`, () => new HttpResponse(null, { status: 500 })))
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+    await user.type(screen.getByLabelText(/notes/i), 'felt strong')
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not saved/i)
+    expect(screen.getByLabelText(/notes/i)).toHaveValue('felt strong')
+
+    server.use(
+      http.post(`${API_BASE_URL}/sessions`, () => HttpResponse.json(sampleSession, { status: 201 })),
+    )
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+    expect(await screen.findByText('Session logged.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a saved session is not reported as failed when only the list refresh fails', async () => {
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await screen.findByText(/2027-01-06/)
+    server.use(http.get(`${API_BASE_URL}/sessions`, () => new HttpResponse(null, { status: 500 })))
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+    expect(await screen.findByText('Session logged.')).toBeInTheDocument()
+    expect(await screen.findByText(/couldn't load recent sessions/i)).toBeInTheDocument()
+  })
+
+  it('explains when the microphone is blocked', async () => {
+    vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockRejectedValueOnce(
+      new DOMException('denied', 'NotAllowedError'),
+    )
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await user.click(screen.getByRole('button', { name: /record a voice note/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/microphone/i)
+  })
 })
