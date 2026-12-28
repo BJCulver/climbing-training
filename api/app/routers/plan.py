@@ -1,7 +1,7 @@
 """
 The plan as the app shows it: what this week asks for, how you're doing
-against it, and how past weeks went. Read-only — the plan itself comes
-from block templates + the schedule (see scripts/seed_cycle_1.py).
+against it, and how past weeks went. Targets can be edited here; the rest of the plan
+comes from block templates + the schedule (see scripts/seed_cycle_1.py).
 """
 
 import uuid

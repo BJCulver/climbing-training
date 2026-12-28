@@ -1,6 +1,6 @@
 # 0009 — DynamoDB over RDS Postgres (supersedes 0004)
 
-**Context:** The RDS-in-a-VPC design (0004) turned out to cost ~$60/month sitting idle — ~$15 for RDS itself, ~$44 for the 3 VPC interface endpoints (secretsmanager, transcribe, bedrock-runtime) needed because Lambda was in a VPC at all. For a single-user personal project, that's disproportionate to actual usage.
+**Context:** The RDS-in-a-VPC design (0004) was estimated at ~$60/month sitting idle (an estimate made at the time, not a bill) — ~$15 for RDS itself, ~$44 for the 3 VPC interface endpoints (secretsmanager, transcribe, bedrock-runtime) needed because Lambda was in a VPC at all. For a single-user personal project, that's disproportionate to actual usage.
 
 **Decision:** DynamoDB, `PAY_PER_REQUEST` billing, no VPC at all. Lambda reaches DynamoDB/S3/Transcribe/Bedrock/Cognito directly over the public AWS API via IAM — no private networking needed once there's no RDS instance to protect.
 

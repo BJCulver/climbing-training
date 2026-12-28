@@ -1,6 +1,6 @@
 # 0006 — Multi-tenant data model from day one
 
-**Context:** Ben is the only user today, but has real (if uncertain) interest in other people using this, or possibly selling it, later.
+**Context:** I'm the only user today, but have real (if uncertain) interest in other people using this, or possibly selling it, later.
 
 **Decision:** Every table carries a `user_id` from the first migration, and auth (Cognito) is real from the start rather than an auth-less personal script, even though there's exactly one account.
 

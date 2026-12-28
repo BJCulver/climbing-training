@@ -8,9 +8,9 @@ flowchart LR
     PWA["React PWA (phone browser)"]
   end
 
+  Cloudflare["Cloudflare: static site"] -->|"HTTPS"| PWA
+
   subgraph AWS
-    CF[CloudFront] --> S3Web["S3: static site"]
-    PWA -->|HTTPS| CF
     PWA -->|"OAuth2/PKCE"| Cognito["Cognito User Pool"]
     PWA -->|"HTTPS API calls"| APIGW["API Gateway (HTTP API)"]
     APIGW --> Lambda["Lambda: FastAPI via Mangum"]
@@ -21,9 +21,11 @@ flowchart LR
     LambdaStart --> Transcribe["Amazon Transcribe"]
     Transcribe -->|"job-complete event"| EventBridge
     EventBridge --> LambdaExtract["Lambda: extraction"]
-    LambdaExtract --> Claude["Claude (Anthropic API)"]
     LambdaExtract --> DDB
   end
+
+  LambdaExtract --> Claude["Claude (Anthropic API)"]
+  Lambda -->|"typed notes"| Claude
 ```
 
 A rendered HTML copy of this diagram (via mermaid.js, no local toolchain needed) lives at `docs/architecture.html` — open it directly in a browser if GitHub's inline mermaid rendering isn't available.
@@ -31,7 +33,7 @@ A rendered HTML copy of this diagram (via mermaid.js, no local toolchain needed)
 ## Flows
 
 ### Auth
-The PWA uses Cognito's Hosted UI via the OAuth2 Authorization Code + PKCE flow (the standard, secure pattern for a public client like a browser app — no client secret lives in the frontend). The resulting JWT is sent as a bearer token on every API Gateway request; API Gateway/Lambda validate it against the Cognito User Pool.
+The PWA uses Cognito's Hosted UI via the OAuth2 Authorization Code + PKCE flow (the standard, secure pattern for a public client like a browser app — no client secret lives in the frontend). The resulting JWT is sent as a bearer token on every API Gateway request; API Gateway validates it against the Cognito User Pool, and the API looks up the user from its verified claims.
 
 ### Logging (manual, text)
 PWA → API Gateway → Lambda (FastAPI) → DynamoDB. A `sessions` item (and, optionally, `workout_entries` items) is written directly — no AI involved. This is the baseline path and works even before the AI pipeline exists.
@@ -47,4 +49,4 @@ This is asynchronous — a Transcribe job takes real wall-clock time, so this is
 
 ## Why these choices
 
-See `docs/decisions/` for the individual ADRs. Short version: PWA over native (reuses existing web skills, Capacitor is the escape hatch if app-store distribution is ever wanted), Terraform over CDK (deliberate upskilling, even though CDK is the more familiar tool), Python backend (plays to existing strength), **DynamoDB over RDS Postgres** (0009 — RDS-in-a-VPC cost ~$60/month sitting idle for a single-user app; DynamoDB on-demand costs ~$0 idle), and a schema kept free of the originating spreadsheet's column-shaped workarounds (nested attributes where the data is genuinely variable-shaped, e.g. `workout_entries.metrics` and `block_templates.weeks[].prescription`).
+See `docs/decisions/` for the individual ADRs. Short version: PWA over native (reuses existing web skills, Capacitor is the escape hatch if app-store distribution is ever wanted), Terraform over CDK (deliberate upskilling, even though CDK is the more familiar tool), Python backend (plays to existing strength), **DynamoDB over RDS Postgres** (0009 — RDS-in-a-VPC was estimated at ~$60/month sitting idle for a single-user app; DynamoDB on-demand costs ~$0 idle), and a schema kept free of the originating spreadsheet's column-shaped workarounds (nested attributes where the data is genuinely variable-shaped, e.g. `workout_entries.metrics` and `block_templates.weeks[].prescription`).

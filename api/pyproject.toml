@@ -5,10 +5,7 @@ requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = [
-    "eval: calls the real Claude API; costs money, non-deterministic, excluded from the default run",
-]
-addopts = "-m 'not eval' --cov=app --cov-report=term-missing --cov-fail-under=85"
+addopts = "--cov=app --cov-report=term-missing --cov-fail-under=85"
 filterwarnings = [
     # botocore/moto internals, not our code
     "ignore:datetime.datetime.utcnow:DeprecationWarning:botocore.*",
@@ -19,8 +16,7 @@ filterwarnings = [
 source = ["app"]
 # Lambda handlers in services/transcribe.py and services/extract.py are
 # exercised with moto-mocked AWS (no real network/API calls) and count
-# toward coverage normally. Only @pytest.mark.eval tests (which call a
-# real Claude API) are excluded from the default run/coverage gate.
+# toward coverage normally.
 
 [tool.ruff]
 line-length = 100

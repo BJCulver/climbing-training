@@ -17,8 +17,8 @@ resource "aws_cognito_user_pool" "this" {
   username_attributes = ["email"]
 
   # No self sign-up: accounts are created with `aws cognito-idp
-  # admin-create-user`. Single-user app for now, and the API's per-user
-  # authorization isn't wired up yet (see api/README.md "Known gaps").
+  # admin-create-user`. The API only ever returns the signed-in user's data,
+  # but anyone with an account can spend money on transcription and Claude.
   admin_create_user_config {
     allow_admin_create_user_only = true
   }

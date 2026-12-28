@@ -1,8 +1,7 @@
 """
 build_extraction_prompt/parse_extraction_response are the pure core of
 the AI-logging pipeline — no AWS calls, fast, deterministic. This is
-what actually gets exercised on every commit; the real Claude call is
-only checked by the separate @pytest.mark.eval suite.
+what gets exercised on every commit; no test makes a real Claude call.
 """
 
 import json

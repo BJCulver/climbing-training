@@ -1,6 +1,6 @@
 # Runbook
 
-The dev stack runs in one AWS account (us-east-1). GitHub deploys it, so no particular computer is needed. Sections marked TODO cover pieces not live yet.
+The dev stack runs in one AWS account (us-east-1). GitHub deploys it, so no particular computer is needed.
 
 ## Working from a new computer
 
@@ -67,7 +67,7 @@ If drafts come back "couldn't read this automatically", the reason is in the fun
 
 1. Create a free account, open Workers & Pages once, and note your `workers.dev` subdomain and account ID.
 2. Create an API token from the "Edit Cloudflare Workers" template.
-3. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as secrets of the `web` environment on GitHub.
+3. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as repository secrets on GitHub.
 4. Set `web_origin` in `infra/envs/dev/web.auto.tfvars` to `https://climbing-training.<subdomain>.workers.dev`, merge, and deploy.
 
 ## Seeding plan data
@@ -79,6 +79,14 @@ After the first apply, once you have a user id: `cd api && .venv/bin/python -m s
 - Infra: `terraform plan` against a previous commit's `.tf` files, or `terraform state` surgery for one-off fixes — document specific recipes here as they come up.
 - API/web: revert the commit on `main` and deploy again.
 
-## Logs / alarms
+## Logs
 
-TODO once there's anything running — CloudWatch log group names, any alarms worth setting up (Lambda errors, DynamoDB throttles, Transcribe/Claude failures in the AI pipeline).
+Each function logs to CloudWatch in us-east-1:
+
+```
+aws logs tail /aws/lambda/climbing-dev-api --since 1h               # the API, and typed notes
+aws logs tail /aws/lambda/climbing-dev-start-transcribe --since 1h  # a voice memo arriving
+aws logs tail /aws/lambda/climbing-dev-extract --since 1h           # its transcript being read
+```
+
+There are no alarms or table backups yet, so a failure is only noticed by using the app.
