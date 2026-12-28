@@ -1,4 +1,4 @@
-# 0005 — AWS Bedrock over Anthropic's own API
+# 0005 — AWS Bedrock over Anthropic's own API (superseded by 0011)
 
 **Context:** The AI logging pipeline needs a Claude call to turn a transcript into structured session/workout data. Claude is reachable either directly via Anthropic's API, or via AWS Bedrock.
 

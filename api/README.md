@@ -18,7 +18,7 @@ docker run -p 8001:8000 amazon/dynamodb-local      # or skip and point at real A
 .venv/bin/python -m pytest
 ```
 
-Every test runs inside moto's in-memory AWS with all 8 tables created from `scripts/local_tables.py` — no Docker, no database service, same backend locally and in CI. `tests/test_table_specs.py` fails if those table definitions drift from `infra/modules/data/main.tf`. `@pytest.mark.eval` tests (real Bedrock calls) are excluded by default — run with `-m eval` deliberately; they cost a small amount of money.
+Every test runs inside moto's in-memory AWS with all 8 tables created from `scripts/local_tables.py` — no Docker, no database service, same backend locally and in CI. `tests/test_table_specs.py` fails if those table definitions drift from `infra/modules/data/main.tf`. `@pytest.mark.eval` tests (real calls to Claude) are excluded by default — run with `-m eval` deliberately; they cost a small amount of money.
 
 ## Seeding Cycle 1
 
@@ -52,7 +52,8 @@ app/
   routers/         sessions, session-types, workout-entries, schedule, benchmarks, uploads
   services/
     transcribe.py  Lambda: S3 upload -> start Transcribe job
-    extract.py     Lambda: Transcribe complete -> Bedrock extraction -> draft
+    extract.py     Lambda: Transcribe complete -> extraction by Claude -> draft
+    claude.py      The only code that calls Claude (Anthropic's API)
 scripts/
   local_tables.py  Table key schemas (mirrors Terraform) + local creation
   seed_cycle_1.py  Ports the Cycle 1 plan from the original spreadsheet

@@ -1,10 +1,9 @@
 """
-handler()'s orchestration against moto S3/DynamoDB. invoke_bedrock is
-monkeypatched — it's the one thin function that actually talks to
-Bedrock; the parsing it feeds is covered in test_extract_parsing.py.
+handler()'s orchestration against moto S3/DynamoDB. ask_claude is
+monkeypatched; it's covered in test_claude.py, and the parsing it feeds
+in test_extract_parsing.py.
 """
 
-import io
 import json
 from datetime import date
 
@@ -16,6 +15,7 @@ from app.repositories import sessions as sessions_repo
 from app.repositories import users as users_repo
 from app.repositories import workouts as workouts_repo
 from app.services import extract as extract_module
+from app.services.claude import ClaudeError
 from app.services.transcribe import job_name_for_session
 from app.session_types import DEFAULT_SESSION_TYPES
 
@@ -71,7 +71,7 @@ def test_handler_writes_extracted_session_and_workout_entries(monkeypatch, pendi
     _put_transcript(job_name, "did limit boulders, felt an 8/10")
     monkeypatch.setattr(
         extract_module,
-        "invoke_bedrock",
+        "ask_claude",
         lambda *a, **k: json.dumps(
             {
                 "session_type": "limit_boulder",
@@ -95,11 +95,11 @@ def test_handler_writes_extracted_session_and_workout_entries(monkeypatch, pendi
     ]
 
 
-def test_handler_marks_failed_job_without_touching_bedrock(monkeypatch, pending_session):
+def test_handler_marks_failed_job_without_asking_claude(monkeypatch, pending_session):
     def _fail_if_called(*_a, **_k):
-        raise AssertionError("invoke_bedrock should not be called for a FAILED job")
+        raise AssertionError("ask_claude should not be called for a FAILED job")
 
-    monkeypatch.setattr(extract_module, "invoke_bedrock", _fail_if_called)
+    monkeypatch.setattr(extract_module, "ask_claude", _fail_if_called)
 
     extract_module.handler(_event(job_name_for_session(pending_session.session_id), "FAILED"), None)
 
@@ -109,7 +109,7 @@ def test_handler_marks_failed_job_without_touching_bedrock(monkeypatch, pending_
 def test_handler_marks_extraction_failed_on_bad_model_output(monkeypatch, pending_session):
     job_name = job_name_for_session(pending_session.session_id)
     _put_transcript(job_name, "mumble mumble")
-    monkeypatch.setattr(extract_module, "invoke_bedrock", lambda *a, **k: "not json at all")
+    monkeypatch.setattr(extract_module, "ask_claude", lambda *a, **k: "not json at all")
 
     extract_module.handler(_event(job_name), None)
 
@@ -121,73 +121,21 @@ def test_handler_marks_extraction_failed_on_bad_model_output(monkeypatch, pendin
 
 def test_handler_ignores_event_for_unknown_session(monkeypatch):
     monkeypatch.setattr(
-        extract_module, "invoke_bedrock", lambda *a, **k: pytest.fail("should not be called")
+        extract_module, "ask_claude", lambda *a, **k: pytest.fail("should not be called")
     )
     import uuid
 
     extract_module.handler(_event(job_name_for_session(uuid.uuid4())), None)  # no exception
 
 
-class FakeBedrock:
-    """Answers invoke_model with a fixed raw response body, recording the request."""
-
-    def __init__(self, reply: dict | str):
-        self.raw = reply if isinstance(reply, str) else json.dumps(reply)
-        self.captured = {}
-
-    def invoke_model(self, modelId, body):
-        self.captured = {"model_id": modelId, "body": json.loads(body)}
-        return {"body": io.BytesIO(self.raw.encode())}
-
-
-def test_invoke_bedrock_builds_the_request_and_unwraps_the_text():
-    bedrock = FakeBedrock({"content": [{"type": "text", "text": '{"effort": 5}'}]})
-
-    text = extract_module.invoke_bedrock(
-        bedrock, model_id="m-1", transcript="hello", types=DEFAULT_SESSION_TYPES
-    )
-
-    captured = bedrock.captured
-
-    assert text == '{"effort": 5}'
-    assert captured["model_id"] == "m-1"
-    assert "hello" in captured["body"]["messages"][0]["content"]
-    assert captured["body"]["system"] == extract_module.EXTRACTION_SYSTEM_PROMPT
-    assert captured["body"]["thinking"] == {"type": "disabled"}
-
-
-def test_invoke_bedrock_skips_a_leading_thinking_block():
-    bedrock = FakeBedrock(
-        {
-            "content": [
-                {"type": "thinking", "thinking": "", "signature": "sig"},
-                {"type": "text", "text": '{"effort": 5}'},
-            ]
-        }
-    )
-    text = extract_module.invoke_bedrock(
-        bedrock, model_id="m-1", transcript="hello", types=DEFAULT_SESSION_TYPES
-    )
-    assert text == '{"effort": 5}'
-
-
-@pytest.mark.parametrize(
-    "reply",
-    [
-        {"content": [], "stop_reason": "refusal"},
-        {
-            "content": [{"type": "thinking", "thinking": "", "signature": "sig"}],
-            "stop_reason": "max_tokens",
-        },
-        {"message": "no content key"},
-        "not json",
-    ],
-)
-def test_unusable_reply_marks_the_draft_failed_and_keeps_the_text(pending_session, reply):
+def test_claude_unavailable_marks_the_draft_failed_and_keeps_the_text(monkeypatch, pending_session):
     """Never a crash: that would 500 a pasted note or strand a voice memo at "transcribing"."""
-    extract_module.draft_from_text(
-        pending_session, "easy ARC day", FakeBedrock(reply), "m-1", DEFAULT_SESSION_TYPES
-    )
+
+    def _down(**_k):
+        raise ClaudeError("out of credit")
+
+    monkeypatch.setattr(extract_module, "ask_claude", _down)
+    extract_module.draft_from_text(pending_session, "easy ARC day", DEFAULT_SESSION_TYPES)
 
     refreshed = sessions_repo.get(pending_session.session_id)
     assert refreshed.ai_status == AiStatus.extraction_failed
@@ -207,14 +155,15 @@ def test_handler_uses_the_session_owners_types(monkeypatch, pending_session, sam
     _put_transcript(job_name, "campus board today")
     seen = {}
 
-    def _fake(*_a, types, **_k):
-        seen["keys"] = [t.key for t in types]
+    def _fake(*, prompt, **_k):
+        seen["prompt"] = prompt
         return json.dumps({"session_type": "campus"})
 
-    monkeypatch.setattr(extract_module, "invoke_bedrock", _fake)
+    monkeypatch.setattr(extract_module, "ask_claude", _fake)
     extract_module.handler(_event(job_name), None)
 
-    assert seen["keys"] == ["campus"]
+    assert "campus: Campus board" in seen["prompt"]
+    assert "limit_boulder" not in seen["prompt"]
     refreshed = sessions_repo.get(pending_session.session_id)
     assert refreshed.ai_status == AiStatus.ready_for_review
     assert refreshed.session_type == "campus"

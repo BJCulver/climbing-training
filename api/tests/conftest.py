@@ -21,6 +21,7 @@ from app.main import app
 from app.repositories import plans as plans_repo
 from app.repositories import schedule as schedule_repo
 from app.repositories import users as users_repo
+from app.services import claude
 from scripts.local_tables import create_tables
 
 FAKE_AWS_ENV = {
@@ -38,6 +39,10 @@ def aws(monkeypatch):
     # A real endpoint override (e.g. DynamoDB Local in someone's shell)
     # must never leak into tests.
     monkeypatch.delenv("AWS_ENDPOINT_URL_DYNAMODB", raising=False)
+    # Nor a real way to reach Claude; empty values also win over a .env file.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("ANTHROPIC_FEDERATION_RULE_ID", "")
+    claude._client.cache_clear()
     reset_clients()
     with mock_aws():
         create_tables(boto3.resource("dynamodb", region_name="us-east-1"))

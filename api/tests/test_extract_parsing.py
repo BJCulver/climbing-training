@@ -1,7 +1,7 @@
 """
 build_extraction_prompt/parse_extraction_response are the pure core of
 the AI-logging pipeline — no AWS calls, fast, deterministic. This is
-what actually gets exercised on every commit; the real Bedrock call is
+what actually gets exercised on every commit; the real Claude call is
 only checked by the separate @pytest.mark.eval suite.
 """
 
@@ -91,3 +91,8 @@ def test_rejects_types_outside_the_users_current_list(payload):
 def test_accepts_the_users_own_types():
     raw = json.dumps({"session_type": "campus"})
     assert parse_extraction_response(raw, CUSTOM).session_type == "campus"
+
+
+def test_json_in_a_code_fence_is_accepted():
+    raw = '```json\n{"effort": 5}\n```'
+    assert parse_extraction_response(raw, DEFAULT_SESSION_TYPES).effort == 5

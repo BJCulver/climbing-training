@@ -43,9 +43,9 @@ def draft(sample_user) -> Session:
 
 
 @pytest.fixture()
-def fake_bedrock(monkeypatch):
+def fake_claude(monkeypatch):
     def _set(output: str):
-        monkeypatch.setattr(extract_module, "invoke_bedrock", lambda *a, **k: output)
+        monkeypatch.setattr(extract_module, "ask_claude", lambda *a, **k: output)
 
     return _set
 
@@ -184,9 +184,9 @@ def test_cannot_delete_another_users_session(client, act_as, other_user, draft):
 
 
 def test_note_becomes_a_reviewable_draft(
-    auth_client, sample_user, sample_schedule_week, fake_bedrock
+    auth_client, sample_user, sample_schedule_week, fake_claude
 ):
-    fake_bedrock(
+    fake_claude(
         json.dumps(
             {
                 "session_type": "aerobic_arc",
@@ -209,8 +209,8 @@ def test_note_becomes_a_reviewable_draft(
     assert [e["exercise"] for e in entries] == ["ARC"]
 
 
-def test_note_with_unusable_model_output_is_a_failed_draft(auth_client, fake_bedrock):
-    fake_bedrock("not json")
+def test_note_with_unusable_model_output_is_a_failed_draft(auth_client, fake_claude):
+    fake_claude("not json")
     body = auth_client.post(
         "/sessions/from-note", json={"date": "2027-01-06", "text": "hmm"}
     ).json()
@@ -229,21 +229,7 @@ def test_unknown_session_entries_is_404(auth_client):
     assert auth_client.get(f"/sessions/{uuid.uuid4()}/workout-entries").status_code == 404
 
 
-def test_bedrock_unavailable_yields_a_failed_draft_not_a_500(auth_client, monkeypatch):
-    from botocore.exceptions import ClientError
-
-    def _denied(*_a, **_k):
-        raise ClientError(
-            {
-                "Error": {
-                    "Code": "ValidationException",
-                    "Message": "Access to Bedrock models is not allowed",
-                }
-            },
-            "Converse",
-        )
-
-    monkeypatch.setattr(extract_module, "invoke_bedrock", _denied)
+def test_claude_not_set_up_yields_a_failed_draft_not_a_500(auth_client):
     response = auth_client.post(
         "/sessions/from-note", json={"date": "2027-01-06", "text": "ARC 30"}
     )

@@ -38,7 +38,7 @@ variable "cognito_client_id" {
 }
 
 variable "lambda_timeout_seconds" {
-  description = "API Gateway caps integrations at 30s; paste-a-note waits on a Bedrock call."
+  description = "API Gateway caps integrations at 30s; paste-a-note waits on a call to Claude."
   type        = number
   default     = 29
 }
@@ -53,11 +53,7 @@ variable "cors_allowed_origins" {
   type        = list(string)
 }
 
-variable "bedrock_model_id" {
-  type = string
-}
-
-variable "bedrock_resource_arns" {
-  description = "Same as the pipeline module's: inference profile ARN + regional foundation-model ARNs."
-  type        = list(string)
+variable "claude_env" {
+  description = "ANTHROPIC_* env vars for app/services/claude.py; empty when AI extraction isn't set up."
+  type        = map(string)
 }

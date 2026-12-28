@@ -1,5 +1,5 @@
 # The async AI-logging pipeline: S3 upload -> start a Transcribe job ->
-# (on completion, via EventBridge) -> Bedrock extraction -> DB draft
+# (on completion, via EventBridge) -> extraction by Claude -> DB draft
 # for the Review page to show.
 #
 # Both Lambdas reuse the same deployment package the api module already
@@ -67,7 +67,7 @@ resource "aws_lambda_function" "extract" {
   memory_size = 512
 
   environment {
-    variables = merge(local.common_env, { BEDROCK_MODEL_ID = var.bedrock_model_id })
+    variables = merge(local.common_env, var.claude_env)
   }
 }
 

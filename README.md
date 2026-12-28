@@ -1,6 +1,6 @@
 # Climbing Training App
 
-A self-coached climbing training log and plan — mobile-first PWA, Python/FastAPI backend, Terraform-defined AWS infrastructure, with voice-memo/note logging interpreted via Amazon Transcribe + AWS Bedrock (Claude).
+A self-coached climbing training log and plan — mobile-first PWA, Python/FastAPI backend, Terraform-defined AWS infrastructure, with voice-memo/note logging interpreted via Amazon Transcribe and Claude.
 
 This grew out of a Google Sheet (see `docs/planning/climbing-coaching-conversation.md` for the original planning conversation, and `docs/data-model.md` for how the Sheet's tabs map onto this app's schema) that proved out the domain model: reusable block templates (Aerobic Base / Deload / Strength / Power Endurance / Taper-Road), a date-range schedule mapping calendar weeks to those templates, tidy per-metric workout logging for progressive overload, and a test-schedule/results split for periodic benchmarks.
 

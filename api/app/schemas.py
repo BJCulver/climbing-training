@@ -112,7 +112,7 @@ class UploadUrlResponse(BaseModel):
 
 
 class ExtractedWorkoutEntry(BaseModel):
-    """One exercise entry as extracted from a transcript by Bedrock."""
+    """One exercise entry as extracted from a transcript by Claude."""
 
     exercise: str
     metrics: dict = Field(default_factory=dict)
@@ -122,7 +122,7 @@ class ExtractedWorkoutEntry(BaseModel):
 
 class ExtractedSession(BaseModel):
     """
-    The structured shape the Bedrock extraction prompt must fill in.
+    The structured shape the extraction prompt must fill in.
     This is also the schema `parse_extraction_response` validates
     against — if the model's output doesn't fit this, extraction is
     treated as failed rather than silently writing something wrong.
