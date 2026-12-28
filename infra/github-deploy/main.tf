@@ -38,7 +38,7 @@ variable "state_bucket" {
 variable "github_subject_prefix" {
   description = "From: gh api repos/<owner>/<repo>/actions/oidc/customization/sub. The numbers are permanent IDs, so a renamed or re-registered account can't pass as this repo."
   type        = string
-  default     = "repo:BJCulver@96892036/climbing-training@1494242946"
+  default     = "repo:BJCulver@96892036/climbing-training@1515806025"
 }
 
 data "aws_caller_identity" "current" {}
