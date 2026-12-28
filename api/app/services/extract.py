@@ -75,16 +75,34 @@ def parse_extraction_response(raw_model_output: str) -> ExtractedSession:
         raise ExtractionParseError(f"Model output didn't match the schema: {exc}") from exc
 
 
+def _reply_text(raw_body: str | bytes) -> str:
+    """
+    The text of a Messages API response. Blocks are picked by type, not
+    position: a reply can start with a thinking block, or have no text at all
+    (a refusal, or max_tokens reached first).
+    """
+    try:
+        body = json.loads(raw_body)
+        text = "".join(b["text"] for b in body["content"] if b["type"] == "text")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ExtractionParseError(f"Unexpected Bedrock response: {exc!r}") from exc
+    if not text:
+        raise ExtractionParseError(f"No text in reply (stop_reason: {body.get('stop_reason')})")
+    return text
+
+
 def invoke_bedrock(bedrock_client: Any, *, model_id: str, transcript: str) -> str:
     body = {
         "anthropic_version": "bedrock-2023-05-31",
-        "max_tokens": 1024,
+        "max_tokens": 4096,
+        # Newer models think by default. This is simple extraction, and thinking
+        # would add latency and use up max_tokens before the JSON is finished.
+        "thinking": {"type": "disabled"},
         "system": EXTRACTION_SYSTEM_PROMPT,
         "messages": [{"role": "user", "content": build_extraction_prompt(transcript)}],
     }
     response = bedrock_client.invoke_model(modelId=model_id, body=json.dumps(body))
-    response_body = json.loads(response["body"].read())
-    return response_body["content"][0]["text"]
+    return _reply_text(response["body"].read())
 
 
 def draft_from_text(session: Session, text: str, bedrock_client: Any, model_id: str) -> Session:
