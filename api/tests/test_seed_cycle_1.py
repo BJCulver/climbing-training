@@ -73,7 +73,7 @@ def test_strength_prescription_holds_loads_constant(sample_user):
 def test_seeded_weeks_are_targets_not_days(sample_user):
     seed(sample_user.user_id)
     pe = plans_repo.find_template_by_name(sample_user.user_id, "Power Endurance")
-    targets = {t.session_type.value: t for t in pe.weeks[0].prescription.targets}
+    targets = {t.session_type: t for t in pe.weeks[0].prescription.targets}
     assert targets["power_endurance"].count == 2
     assert targets["power_endurance"].max_count == 3  # the overtraining cap gets flagged
     assert targets["prehab"].count == 2

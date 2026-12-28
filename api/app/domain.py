@@ -8,8 +8,9 @@ on write and ignored on read; they aren't part of these models.
 import enum
 import uuid
 from datetime import UTC, date, datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 
 class TemplateSource(str, enum.Enum):
@@ -23,16 +24,21 @@ class TemplateStatus(str, enum.Enum):
     archived = "archived"
 
 
-class SessionType(str, enum.Enum):
-    aerobic_arc = "aerobic_arc"
-    rope_day = "rope_day"
-    limit_boulder = "limit_boulder"
-    strength_board = "strength_board"
-    power_endurance = "power_endurance"
-    fingerboard = "fingerboard"
-    prehab = "prehab"
-    rest = "rest"
-    other = "other"
+# A session type is a key into the user's own list (`User.session_types`,
+# defaults in app/session_types.py). Keys are stable identifiers stored on
+# sessions and plan targets; labels/abbreviations can change freely.
+SessionTypeKey = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
+
+
+class SessionTypeDef(BaseModel):
+    key: SessionTypeKey
+    label: str = Field(min_length=1, max_length=40)
+    abbr: str = Field(min_length=1, max_length=4)
+    # Tracked types are plan columns and get called out when done unplanned;
+    # untracked ones (rest, other) are loggable but never a deviation.
+    tracked: bool = True
+    # Hidden from pickers; kept so past sessions and plans still render.
+    archived: bool = False
 
 
 class AiStatus(str, enum.Enum):
@@ -53,6 +59,8 @@ class User(BaseModel):
     email: str
     cognito_sub: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # None until the user first edits their types; until then the defaults apply.
+    session_types: list[SessionTypeDef] | None = None
 
 
 class Cycle(BaseModel):
@@ -71,7 +79,7 @@ class PlanTarget(BaseModel):
     worth flagging when exceeded, e.g. PE sessions or anything in a deload.
     """
 
-    session_type: SessionType
+    session_type: SessionTypeKey
     count: int = Field(ge=0)
     max_count: int | None = Field(default=None, ge=0)
     description: str = ""
@@ -129,10 +137,10 @@ class Session(BaseModel):
     user_id: uuid.UUID
     date: date
     schedule_week_start: date | None = None
-    session_type: SessionType | None = None
+    session_type: SessionTypeKey | None = None
     # "Also did" — one gym visit often covers limit bouldering + fingerboard
     # + prehab. Plan adherence counts the primary type and these.
-    extra_types: list[SessionType] = Field(default_factory=list)
+    extra_types: list[SessionTypeKey] = Field(default_factory=list)
     duration_min: int | None = None
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)
@@ -143,7 +151,7 @@ class Session(BaseModel):
     ai_status: AiStatus = AiStatus.none
 
     @property
-    def all_types(self) -> set[SessionType]:
+    def all_types(self) -> set[str]:
         return ({self.session_type} if self.session_type else set()) | set(self.extra_types)
 
     @property

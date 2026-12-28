@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { API_BASE_URL, type Session, type WeekPlan } from '../lib/api'
+import { DEFAULT_SESSION_TYPES } from '../lib/sessionTypes'
 
 export const sampleSession: Session = {
   session_id: 'session-1',
@@ -77,6 +78,7 @@ const pastWeek: WeekPlan = {
 }
 
 export const handlers = [
+  http.get(`${API_BASE_URL}/session-types`, () => HttpResponse.json(DEFAULT_SESSION_TYPES)),
   http.get(`${API_BASE_URL}/sessions`, ({ request }) => {
     const drafts = new URL(request.url).searchParams.get('drafts') === 'true'
     return HttpResponse.json(drafts ? [sampleDraft] : [sampleSession])

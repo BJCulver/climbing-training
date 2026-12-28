@@ -8,9 +8,11 @@ import {
   logout,
   type AuthConfig,
 } from './lib/auth'
+import { SessionTypesProvider } from './components/SessionTypesProvider'
 import { LogPage } from './pages/LogPage'
 import { ReviewPage } from './pages/ReviewPage'
 import { HistoryPage } from './pages/HistoryPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { TestsPage } from './pages/TestsPage'
 import { ThisWeekPage } from './pages/ThisWeekPage'
 
@@ -59,16 +61,22 @@ export default function App({ config: configProp }: { config?: AuthConfig }) {
     )
   }
 
-  return <SignedInApp onSignOut={() => {
-    setAuthToken(null)
-    logout(config)
-  }} />
+  return (
+    <SessionTypesProvider>
+      <SignedInApp
+        onSignOut={() => {
+          setAuthToken(null)
+          logout(config)
+        }}
+      />
+    </SessionTypesProvider>
+  )
 }
 
 // The grid library is large; only load it when the Plan tab is opened.
 const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })))
 
-type Tab = 'week' | 'history' | 'plan' | 'log' | 'review' | 'tests'
+type Tab = 'week' | 'history' | 'plan' | 'log' | 'review' | 'tests' | 'settings'
 
 function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>('week')
@@ -94,9 +102,15 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
     <>
       <header className="app-header">
         <strong>Climbing Training</strong>
-        <button type="button" onClick={onSignOut}>
-          Sign out
-        </button>
+        {/* Not a seventh tab: six already fill the bar on a small phone. */}
+        <div>
+          <button type="button" aria-current={tab === 'settings'} onClick={() => setTab('settings')}>
+            Settings
+          </button>
+          <button type="button" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
       </header>
       <nav aria-label="Sections">
         {tabs.map(([key, label, count]) => (
@@ -126,6 +140,7 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
       {tab === 'log' && <LogPage onDraftCreated={refreshDraftCount} />}
       {tab === 'review' && <ReviewPage onChange={refreshDraftCount} />}
       {tab === 'tests' && <TestsPage />}
+      {tab === 'settings' && <SettingsPage />}
     </>
   )
 }

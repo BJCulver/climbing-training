@@ -1,0 +1,68 @@
+/* Stays in view: the list is long, and the form that caused it may be far down. */
+.settings-message {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 5;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.settings-message[role='status'] {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.type-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+main li > .type-row {
+  color: var(--text);
+  font-size: inherit;
+}
+
+.types button {
+  margin-top: 0;
+}
+
+.type-abbr {
+  flex: 0 0 3.2em;
+  font-size: 0.875rem;
+  color: var(--accent);
+}
+
+.type-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.type-name small {
+  display: block;
+  color: var(--muted);
+}
+
+.types form button[type='submit'] {
+  margin-top: 12px;
+}
+
+.type-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.type-actions button {
+  flex: 1;
+}
+
+.type-actions .danger {
+  color: var(--danger);
+}
+
+.type-hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

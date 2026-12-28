@@ -1,5 +1,5 @@
 import type { SessionType } from '../lib/api'
-import { SESSION_TYPES } from '../lib/constants'
+import { pickableTypes, useSessionTypes } from '../lib/sessionTypes'
 
 /** "Also did" checkboxes — one session can count toward several plan targets. */
 export function AlsoDidPicker({
@@ -11,16 +11,19 @@ export function AlsoDidPicker({
   value: SessionType[]
   onChange: (next: SessionType[]) => void
 }) {
+  const { types } = useSessionTypes()
   return (
     <fieldset>
       <legend>Also did</legend>
-      {SESSION_TYPES.filter((t) => t.value !== primary && t.value !== 'rest').map((t) => (
-        <label key={t.value}>
+      {pickableTypes(types, value)
+        .filter((t) => t.key !== primary && t.key !== 'rest')
+        .map((t) => (
+        <label key={t.key}>
           <input
             type="checkbox"
-            checked={value.includes(t.value)}
+            checked={value.includes(t.key)}
             onChange={(e) =>
-              onChange(e.target.checked ? [...value, t.value] : value.filter((v) => v !== t.value))
+              onChange(e.target.checked ? [...value, t.key] : value.filter((v) => v !== t.key))
             }
           />
           {t.label}

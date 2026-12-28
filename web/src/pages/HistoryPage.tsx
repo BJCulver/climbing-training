@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { listSessions, type Session } from '../lib/api'
+import { listSessions, type Session, type SessionTypeDef } from '../lib/api'
 import {
   LEVELS,
-  TYPE_ABBR,
   buildCalendar,
   colorLevel,
-  sessionAbbr,
   type ColorMetric,
 } from '../lib/calendar'
-import { SESSION_TYPES, formatDay, localDate, sessionTypeLabel } from '../lib/constants'
+import { formatDay, localDate } from '../lib/constants'
+import { pickableTypes, sessionAbbr, typeLabel, useSessionTypes } from '../lib/sessionTypes'
 import './HistoryPage.css'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
-function describe(s: Session): string {
-  const types = [s.session_type, ...s.extra_types].map(sessionTypeLabel).join(' + ')
-  const parts = [types]
+function describe(types: SessionTypeDef[], s: Session): string {
+  const parts = [[s.session_type, ...s.extra_types].map((k) => typeLabel(types, k)).join(' + ')]
   if (s.duration_min != null) parts.push(`${s.duration_min} min`)
   parts.push(`effort ${s.effort ?? '–'}`, `pain ${s.pain ?? '–'}`)
   return parts.join(', ')
@@ -26,6 +24,7 @@ export function HistoryPage() {
   const [error, setError] = useState<string | null>(null)
   const [metric, setMetric] = useState<ColorMetric>('pain')
   const [selected, setSelected] = useState<Session | null>(null)
+  const { types } = useSessionTypes()
   const today = localDate()
 
   useEffect(() => {
@@ -38,6 +37,9 @@ export function HistoryPage() {
 
   if (error) return <main><p role="alert">Couldn't load sessions: {error}</p></main>
   if (!sessions) return <main><p>Loading…</p></main>
+
+  // Hidden types stay in the legend while the calendar still shows them.
+  const usedTypes = sessions.flatMap((s) => [s.session_type ?? null, ...s.extra_types])
 
   return (
     <main>
@@ -95,12 +97,12 @@ export function HistoryPage() {
                         className="cal-seg"
                         data-level={level ?? 'none'}
                         aria-pressed={selected?.session_id === s.session_id}
-                        aria-label={`${formatDay(s.date)}: ${describe(s)}`}
+                        aria-label={`${formatDay(s.date)}: ${describe(types, s)}`}
                         onClick={() =>
                           setSelected(selected?.session_id === s.session_id ? null : s)
                         }
                       >
-                        {sessionAbbr(s)}
+                        {sessionAbbr(types, s)}
                       </button>
                     )
                   })}
@@ -112,7 +114,7 @@ export function HistoryPage() {
 
         {selected && (
           <p className="cal-detail" role="status">
-            <strong>{formatDay(selected.date)}</strong> — {describe(selected)}
+            <strong>{formatDay(selected.date)}</strong> — {describe(types, selected)}
             {selected.notes && <span className="hint"> · {selected.notes}</span>}
           </p>
         )}
@@ -132,11 +134,13 @@ export function HistoryPage() {
         </p>
         <h2>Types</h2>
         <ul className="cal-types">
-          {SESSION_TYPES.filter((t) => t.value !== 'rest').map((t) => (
-            <li key={t.value}>
-              <strong>{TYPE_ABBR[t.value]}</strong> {t.label}
-            </li>
-          ))}
+          {pickableTypes(types, usedTypes)
+            .filter((t) => t.key !== 'rest')
+            .map((t) => (
+              <li key={t.key}>
+                <strong>{t.abbr}</strong> {t.label}
+              </li>
+            ))}
         </ul>
       </section>
     </main>

@@ -3,27 +3,30 @@
 import uuid
 from datetime import date
 
-from app.domain import AiStatus, PlanTarget, Session, SessionType
+from app.domain import AiStatus, PlanTarget, Session, SessionTypeDef
 from app.services.adherence import TargetStatus, WeekStatus, compute_adherence
+from app.session_types import DEFAULT_SESSION_TYPES
 
 MON, SUN = date(2027, 1, 4), date(2027, 1, 10)
 USER = uuid.uuid4()
 
 TARGETS = [
-    PlanTarget(session_type=SessionType.aerobic_arc, count=1),
-    PlanTarget(session_type=SessionType.prehab, count=2),
-    PlanTarget(session_type=SessionType.limit_boulder, count=1, max_count=2),
+    PlanTarget(session_type="aerobic_arc", count=1),
+    PlanTarget(session_type="prehab", count=2),
+    PlanTarget(session_type="limit_boulder", count=1, max_count=2),
 ]
 
 
-def s(day: int, primary: SessionType | None, *extra: SessionType, **kw) -> Session:
+def s(day: int, primary: str | None, *extra: str, **kw) -> Session:
     return Session(
         user_id=USER, date=date(2027, 1, day), session_type=primary, extra_types=list(extra), **kw
     )
 
 
-def run(sessions, today, targets=TARGETS):
-    return compute_adherence(targets, sessions, week_start=MON, week_end=SUN, today=today)
+def run(sessions, today, targets=TARGETS, types=DEFAULT_SESSION_TYPES):
+    return compute_adherence(
+        targets, sessions, week_start=MON, week_end=SUN, today=today, types=types
+    )
 
 
 def by_type(result):
@@ -40,8 +43,8 @@ def test_fresh_week_is_on_track():
 def test_everything_done_is_met():
     result = run(
         [
-            s(4, SessionType.aerobic_arc, SessionType.prehab),
-            s(6, SessionType.limit_boulder, SessionType.prehab),
+            s(4, "aerobic_arc", "prehab"),
+            s(6, "limit_boulder", "prehab"),
         ],
         today=date(2027, 1, 7),
     )
@@ -51,9 +54,9 @@ def test_everything_done_is_met():
 
 def test_extra_types_count_toward_targets():
     """One gym session: limit boulder + fingerboard + prehab counts for all three."""
-    result = run([s(5, SessionType.limit_boulder, SessionType.prehab)], today=MON)
-    assert by_type(result)[SessionType.prehab].done == 1
-    assert by_type(result)[SessionType.limit_boulder].done == 1
+    result = run([s(5, "limit_boulder", "prehab")], today=MON)
+    assert by_type(result)["prehab"].done == 1
+    assert by_type(result)["limit_boulder"].done == 1
 
 
 def test_behind_when_remaining_sessions_dont_fit_days_left():
@@ -62,12 +65,12 @@ def test_behind_when_remaining_sessions_dont_fit_days_left():
     # ...Sunday: 2 prehab needed, 1 day left -> at risk.
     result = run([], today=SUN)
     assert result.status is WeekStatus.behind
-    assert by_type(result)[SessionType.prehab].status is TargetStatus.at_risk
+    assert by_type(result)["prehab"].status is TargetStatus.at_risk
     assert "2 more prehab needed, only 1 day left" in result.callouts
 
 
 def test_completed_week_reports_misses():
-    result = run([s(4, SessionType.aerobic_arc)], today=date(2027, 1, 11))
+    result = run([s(4, "aerobic_arc")], today=date(2027, 1, 11))
     assert result.complete and result.days_left == 0
     assert result.status is WeekStatus.missed
     assert "Missed prehab: 0/2" in result.callouts
@@ -75,47 +78,47 @@ def test_completed_week_reports_misses():
 
 
 def test_exceeding_a_cap_is_flagged_even_if_target_met():
-    result = run([s(d, SessionType.limit_boulder) for d in (4, 5, 6)], today=date(2027, 1, 7))
-    assert by_type(result)[SessionType.limit_boulder].status is TargetStatus.over
+    result = run([s(d, "limit_boulder") for d in (4, 5, 6)], today=date(2027, 1, 7))
+    assert by_type(result)["limit_boulder"].status is TargetStatus.over
     assert result.status is WeekStatus.over
     assert "3 limit boulder sessions — cap is 2" in result.callouts
 
 
 def test_over_outranks_missed_for_the_week_status():
-    result = run([s(d, SessionType.limit_boulder) for d in (4, 5, 6)], today=date(2027, 1, 11))
+    result = run([s(d, "limit_boulder") for d in (4, 5, 6)], today=date(2027, 1, 11))
     assert result.status is WeekStatus.over
 
 
 def test_unplanned_types_are_called_out_but_rest_and_other_are_not():
     result = run(
-        [s(4, SessionType.power_endurance), s(5, SessionType.rest), s(6, SessionType.other)],
+        [s(4, "power_endurance"), s(5, "rest"), s(6, "other")],
         today=MON,
     )
-    assert result.unplanned == {SessionType.power_endurance: 1}
+    assert result.unplanned == {"power_endurance": 1}
     assert "1 unplanned power endurance session" in result.callouts
 
 
 def test_drafts_do_not_count_until_confirmed():
     sessions = [
-        s(4, SessionType.aerobic_arc, ai_status=AiStatus.ready_for_review),
-        s(5, SessionType.aerobic_arc, ai_status=AiStatus.transcribing),
-        s(6, SessionType.aerobic_arc, ai_status=AiStatus.extraction_failed),
+        s(4, "aerobic_arc", ai_status=AiStatus.ready_for_review),
+        s(5, "aerobic_arc", ai_status=AiStatus.transcribing),
+        s(6, "aerobic_arc", ai_status=AiStatus.extraction_failed),
     ]
-    assert by_type(run(sessions, today=MON))[SessionType.aerobic_arc].done == 0
-    confirmed = [s(4, SessionType.aerobic_arc, ai_status=AiStatus.confirmed)]
-    assert by_type(run(confirmed, today=MON))[SessionType.aerobic_arc].done == 1
+    assert by_type(run(sessions, today=MON))["aerobic_arc"].done == 0
+    confirmed = [s(4, "aerobic_arc", ai_status=AiStatus.confirmed)]
+    assert by_type(run(confirmed, today=MON))["aerobic_arc"].done == 1
 
 
 def test_sessions_outside_the_week_are_ignored():
     sessions = [
-        Session(user_id=USER, date=date(2027, 1, 3), session_type=SessionType.aerobic_arc),
-        Session(user_id=USER, date=date(2027, 1, 11), session_type=SessionType.aerobic_arc),
+        Session(user_id=USER, date=date(2027, 1, 3), session_type="aerobic_arc"),
+        Session(user_id=USER, date=date(2027, 1, 11), session_type="aerobic_arc"),
     ]
-    assert by_type(run(sessions, today=MON))[SessionType.aerobic_arc].done == 0
+    assert by_type(run(sessions, today=MON))["aerobic_arc"].done == 0
 
 
 def test_optional_target_with_zero_count_is_met_by_default():
-    targets = [PlanTarget(session_type=SessionType.fingerboard, count=0, max_count=1)]
+    targets = [PlanTarget(session_type="fingerboard", count=0, max_count=1)]
     result = run([], today=date(2027, 1, 11), targets=targets)
     assert result.status is WeekStatus.met
 
@@ -132,5 +135,36 @@ def test_irregular_length_week():
         week_start=date(2026, 12, 19),
         week_end=date(2026, 12, 27),
         today=date(2026, 12, 19),
+        types=DEFAULT_SESSION_TYPES,
     )
     assert result.days_left == 9
+
+
+def test_default_labels_read_as_they_always_have():
+    labels = {
+        t.key: run([], today=MON, targets=[PlanTarget(session_type=t.key, count=1)])
+        .targets[0]
+        .label
+        for t in DEFAULT_SESSION_TYPES
+    }
+    assert labels == {
+        "aerobic_arc": "ARC",
+        "rope_day": "rope day",
+        "limit_boulder": "limit boulder",
+        "strength_board": "board/strength",
+        "power_endurance": "power endurance",
+        "fingerboard": "fingerboard",
+        "prehab": "prehab",
+        "rest": "rest",
+        "other": "other",
+    }
+
+
+def test_custom_types_use_their_label_and_tracked_flag():
+    types = [
+        SessionTypeDef(key="campus", label="Campus board", abbr="CB"),
+        SessionTypeDef(key="yoga", label="Yoga", abbr="YG", tracked=False),
+    ]
+    result = run([s(4, "campus", "yoga")], today=MON, targets=[], types=types)
+    assert result.unplanned == {"campus": 1}
+    assert result.callouts == ["1 unplanned campus board session"]

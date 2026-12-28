@@ -69,6 +69,8 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Plan' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Tests' }))
     expect(await screen.findByRole('heading', { name: /benchmark tests/i })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   })
 
   it('completes a login callback, then lands on the log page at /', async () => {

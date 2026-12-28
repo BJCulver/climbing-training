@@ -19,7 +19,8 @@ This is the reference for `api/app/repositories/*.py` — when they diverge, thi
 
 ## Item shapes (the Pydantic models in `app/schemas.py` are the source of truth; this is the summary)
 
-- **users**: `user_id, email, cognito_sub, created_at`
+- **users**: `user_id, email, cognito_sub, created_at, session_types`
+  - `session_types`: `[{key, label, abbr, tracked, archived}]`, the user's own list of session types, or null until they first edit it, meaning the defaults in `api/app/session_types.py`. Sessions and plan targets store the `key`, which never changes; `label` and `abbr` can. Untracked types are never called out as unplanned; archived ones are hidden from pickers and the AI but still render. See `docs/decisions/0010-user-defined-session-types.md`.
 - **cycles**: `user_id, cycle_id, label, start_date, end_date, notes`
 - **block_templates**: `user_id, template_id, name, source (hand_authored|ai_generated), status (active|proposed|archived), parent_template_id, weeks: [{week_number, prescription}]`
   - `prescription`: `{targets: [{session_type, count, max_count, description}], progression_rule, notes}`. A week is a set of **targets** — "this many sessions of this type, on whatever days suit" — deliberately with no day-of-week assignment. `max_count` is an optional cap worth flagging when exceeded (PE overtraining, anything in a deload). `api/app/services/adherence.py` compares a week's confirmed sessions against these to produce the "behind / missed / over cap / unplanned" callouts.

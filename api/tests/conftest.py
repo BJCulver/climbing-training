@@ -67,11 +67,12 @@ def other_user() -> User:
 def act_as(client):
     """act_as(user) makes subsequent requests authenticate as `user`.
 
+    Re-reads the user each request, as the real one does.
     Overrides current_user itself; the real claim-reading logic is tested
     separately in test_auth.py (including through the Mangum handler)."""
 
     def _act_as(user: User) -> None:
-        app.dependency_overrides[current_user] = lambda: user
+        app.dependency_overrides[current_user] = lambda: users_repo.get(user.user_id)
 
     return _act_as
 

@@ -11,11 +11,13 @@ from datetime import date
 import boto3
 import pytest
 
-from app.domain import AiStatus, Session
+from app.domain import AiStatus, Session, SessionTypeDef
 from app.repositories import sessions as sessions_repo
+from app.repositories import users as users_repo
 from app.repositories import workouts as workouts_repo
 from app.services import extract as extract_module
 from app.services.transcribe import job_name_for_session
+from app.session_types import DEFAULT_SESSION_TYPES
 
 BUCKET = "test-audio-bucket"
 
@@ -141,7 +143,9 @@ class FakeBedrock:
 def test_invoke_bedrock_builds_the_request_and_unwraps_the_text():
     bedrock = FakeBedrock({"content": [{"type": "text", "text": '{"effort": 5}'}]})
 
-    text = extract_module.invoke_bedrock(bedrock, model_id="m-1", transcript="hello")
+    text = extract_module.invoke_bedrock(
+        bedrock, model_id="m-1", transcript="hello", types=DEFAULT_SESSION_TYPES
+    )
 
     captured = bedrock.captured
 
@@ -161,7 +165,9 @@ def test_invoke_bedrock_skips_a_leading_thinking_block():
             ]
         }
     )
-    text = extract_module.invoke_bedrock(bedrock, model_id="m-1", transcript="hello")
+    text = extract_module.invoke_bedrock(
+        bedrock, model_id="m-1", transcript="hello", types=DEFAULT_SESSION_TYPES
+    )
     assert text == '{"effort": 5}'
 
 
@@ -179,7 +185,9 @@ def test_invoke_bedrock_skips_a_leading_thinking_block():
 )
 def test_unusable_reply_marks_the_draft_failed_and_keeps_the_text(pending_session, reply):
     """Never a crash: that would 500 a pasted note or strand a voice memo at "transcribing"."""
-    extract_module.draft_from_text(pending_session, "easy ARC day", FakeBedrock(reply), "m-1")
+    extract_module.draft_from_text(
+        pending_session, "easy ARC day", FakeBedrock(reply), "m-1", DEFAULT_SESSION_TYPES
+    )
 
     refreshed = sessions_repo.get(pending_session.session_id)
     assert refreshed.ai_status == AiStatus.extraction_failed
@@ -190,3 +198,23 @@ def test_missing_transcript_marks_draft_failed_instead_of_crashing(pending_sessi
     boto3.client("s3", region_name="us-east-1").create_bucket(Bucket=BUCKET)  # no transcript in it
     extract_module.handler(_event(job_name_for_session(pending_session.session_id)), None)
     assert sessions_repo.get(pending_session.session_id).ai_status == AiStatus.extraction_failed
+
+
+def test_handler_uses_the_session_owners_types(monkeypatch, pending_session, sample_user):
+    sample_user.session_types = [SessionTypeDef(key="campus", label="Campus board", abbr="CB")]
+    users_repo.put(sample_user)
+    job_name = job_name_for_session(pending_session.session_id)
+    _put_transcript(job_name, "campus board today")
+    seen = {}
+
+    def _fake(*_a, types, **_k):
+        seen["keys"] = [t.key for t in types]
+        return json.dumps({"session_type": "campus"})
+
+    monkeypatch.setattr(extract_module, "invoke_bedrock", _fake)
+    extract_module.handler(_event(job_name), None)
+
+    assert seen["keys"] == ["campus"]
+    refreshed = sessions_repo.get(pending_session.session_id)
+    assert refreshed.ai_status == AiStatus.ready_for_review
+    assert refreshed.session_type == "campus"

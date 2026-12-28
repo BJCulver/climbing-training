@@ -9,26 +9,19 @@ sessions still fit in the days left, not by any fixed schedule.
 
 import enum
 from collections import Counter
+from collections.abc import Sequence
 from datetime import date
 
 from pydantic import BaseModel
 
-from ..domain import PlanTarget, Session, SessionType
+from ..domain import PlanTarget, Session, SessionTypeDef
 
-LABELS = {
-    SessionType.aerobic_arc: "ARC",
-    SessionType.rope_day: "rope day",
-    SessionType.limit_boulder: "limit boulder",
-    SessionType.strength_board: "board/strength",
-    SessionType.power_endurance: "power endurance",
-    SessionType.fingerboard: "fingerboard",
-    SessionType.prehab: "prehab",
-    SessionType.rest: "rest",
-    SessionType.other: "other",
-}
 
-# Logging a rest day or "other" is never a deviation worth calling out.
-NEVER_UNPLANNED = {SessionType.rest, SessionType.other}
+def _in_sentence(label: str) -> str:
+    """How a type reads mid-sentence: "Rope day" -> "rope day",
+    "Board / strength" -> "board/strength", but "ARC" stays."""
+    label = label.replace(" / ", "/")
+    return label if label.isupper() else label.lower()
 
 
 class TargetStatus(str, enum.Enum):
@@ -48,7 +41,7 @@ class WeekStatus(str, enum.Enum):
 
 
 class TargetProgress(BaseModel):
-    session_type: SessionType
+    session_type: str
     label: str
     target: int
     max_count: int | None
@@ -64,7 +57,7 @@ class WeekAdherence(BaseModel):
     complete: bool
     status: WeekStatus
     targets: list[TargetProgress]
-    unplanned: dict[SessionType, int]
+    unplanned: dict[str, int]
     callouts: list[str]
 
 
@@ -98,8 +91,16 @@ def compute_adherence(
     week_start: date,
     week_end: date,
     today: date,
+    types: Sequence[SessionTypeDef],
 ) -> WeekAdherence:
-    counts: Counter[SessionType] = Counter()
+    """`types` are the user's session types: labels for callouts, and which
+    ones are untracked (never flagged as unplanned)."""
+    by_key = {t.key: t for t in types}
+
+    def label_of(key: str) -> str:
+        return _in_sentence(by_key[key].label) if key in by_key else key
+
+    counts: Counter[str] = Counter()
     for session in sessions:
         if week_start <= session.date <= week_end and not session.is_draft:
             counts.update(session.all_types)
@@ -112,7 +113,7 @@ def compute_adherence(
     for target in targets:
         done = counts.get(target.session_type, 0)
         status = _target_status(target, done, days_left, complete)
-        label = LABELS[target.session_type]
+        label = label_of(target.session_type)
         progress.append(
             TargetProgress(
                 session_type=target.session_type,
@@ -135,9 +136,10 @@ def compute_adherence(
             )
 
     planned = {t.session_type for t in targets}
-    unplanned = {t: n for t, n in counts.items() if t not in planned and t not in NEVER_UNPLANNED}
-    for session_type, n in sorted(unplanned.items(), key=lambda kv: kv[0].value):
-        callouts.append(f"{_plural(n, 'unplanned ' + LABELS[session_type] + ' session')}")
+    untracked = {t.key for t in types if not t.tracked}
+    unplanned = {t: n for t, n in counts.items() if t not in planned and t not in untracked}
+    for session_type, n in sorted(unplanned.items()):
+        callouts.append(f"{_plural(n, 'unplanned ' + label_of(session_type) + ' session')}")
 
     statuses = {p.status for p in progress}
     if TargetStatus.over in statuses:

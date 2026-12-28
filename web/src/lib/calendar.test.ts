@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from './api'
-import { addDays, buildCalendar, colorLevel, mondayOf, sessionAbbr } from './calendar'
+import { addDays, buildCalendar, colorLevel, mondayOf } from './calendar'
 import { sampleSession } from '../test/msw-handlers'
 
 const s = (date: string, over: Partial<Session> = {}): Session => ({
@@ -8,20 +8,6 @@ const s = (date: string, over: Partial<Session> = {}): Session => ({
   session_id: `${date}-${Math.random()}`,
   date,
   ...over,
-})
-
-describe('sessionAbbr', () => {
-  it('joins the main type and also-did types', () => {
-    expect(sessionAbbr({ session_type: 'limit_boulder', extra_types: ['fingerboard', 'prehab'] })).toBe(
-      'LB+FB+PH',
-    )
-    expect(sessionAbbr({ session_type: 'aerobic_arc', extra_types: [] })).toBe('ARC')
-  })
-
-  it('handles untyped sessions', () => {
-    expect(sessionAbbr({ session_type: null, extra_types: [] })).toBe('?')
-    expect(sessionAbbr({ session_type: null, extra_types: ['prehab'] })).toBe('PH')
-  })
 })
 
 describe('colorLevel', () => {

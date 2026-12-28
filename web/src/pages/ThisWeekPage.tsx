@@ -7,7 +7,8 @@ import {
   type WeekPlan,
   type WeekStatus,
 } from '../lib/api'
-import { formatDay, formatRange, localDate, sessionTypeLabel } from '../lib/constants'
+import { formatDay, formatRange, localDate } from '../lib/constants'
+import { typeLabel, useSessionTypes } from '../lib/sessionTypes'
 
 const TARGET_STATUS_TEXT: Record<TargetStatus, string> = {
   met: 'done',
@@ -26,16 +27,18 @@ const WEEK_STATUS_TEXT: Record<WeekStatus, string> = {
 }
 
 function TargetRow({ t }: { t: WeekPlan['adherence']['targets'][number] }) {
+  const { types } = useSessionTypes()
   const goal = t.max_count != null && t.max_count !== t.target ? `${t.target}–${t.max_count}` : `${t.target}`
   return (
     <li data-status={t.status}>
-      <strong>{sessionTypeLabel(t.session_type)}</strong> {t.done} / {goal} <em>({TARGET_STATUS_TEXT[t.status]})</em>
+      <strong>{typeLabel(types, t.session_type)}</strong> {t.done} / {goal} <em>({TARGET_STATUS_TEXT[t.status]})</em>
       {t.description && <div>{t.description}</div>}
     </li>
   )
 }
 
 export function ThisWeekPage() {
+  const { types } = useSessionTypes()
   const [week, setWeek] = useState<WeekPlan | null | undefined>(undefined)
   const [history, setHistory] = useState<WeekPlan[]>([])
   const [upcoming, setUpcoming] = useState<WeekPlan | null>(null)
@@ -68,7 +71,7 @@ export function ThisWeekPage() {
             <ul aria-label="Upcoming targets">
               {upcoming.prescription.targets.map((t) => (
                 <li key={t.session_type}>
-                  <strong>{sessionTypeLabel(t.session_type)}</strong> ×{t.count}
+                  <strong>{typeLabel(types, t.session_type)}</strong> ×{t.count}
                   {t.max_count != null && t.max_count !== t.count && ` (max ${t.max_count})`}
                   {t.description && <div>{t.description}</div>}
                 </li>

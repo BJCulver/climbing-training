@@ -5,13 +5,13 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .domain import AiStatus, CheckpointStatus, SessionType
+from .domain import AiStatus, CheckpointStatus, SessionTypeKey
 
 
 class SessionCreate(BaseModel):
     date: date
-    session_type: SessionType | None = None
-    extra_types: list[SessionType] = Field(default_factory=list)
+    session_type: SessionTypeKey | None = None
+    extra_types: list[SessionTypeKey] = Field(default_factory=list)
     duration_min: int | None = Field(default=None, ge=0)
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)
@@ -24,8 +24,8 @@ class SessionRead(BaseModel):
     session_id: uuid.UUID
     date: date
     schedule_week_start: date | None
-    session_type: SessionType | None
-    extra_types: list[SessionType]
+    session_type: SessionTypeKey | None
+    extra_types: list[SessionTypeKey]
     duration_min: int | None
     effort: int | None
     pain: int | None
@@ -128,8 +128,8 @@ class ExtractedSession(BaseModel):
     treated as failed rather than silently writing something wrong.
     """
 
-    session_type: SessionType | None = None
-    extra_types: list[SessionType] = Field(default_factory=list)
+    session_type: SessionTypeKey | None = None
+    extra_types: list[SessionTypeKey] = Field(default_factory=list)
     duration_min: int | None = Field(default=None, ge=0)
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)

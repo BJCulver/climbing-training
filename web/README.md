@@ -18,6 +18,15 @@ npm run test:watch     # watch mode
 npm run coverage       # with coverage (same 85%/85%/85%/75% gate CI enforces)
 ```
 
+End-to-end tests run the real app in Chrome against the real API, with AWS faked in memory (`../api/scripts/e2e_server.py`):
+
+```
+npm run e2e            # needs Chrome, and ../api/.venv set up (see ../api/README.md)
+npm run e2e -- --ui    # step through them
+```
+
+They start their own servers on ports 8010 and 5183 with a fresh database, so they never touch your dev servers or a real AWS account. Everything else below is about the unit tests.
+
 API calls are mocked at the network boundary with MSW (`src/test/msw-handlers.ts`) — components call the real `lib/api.ts` functions, nothing component-level is stubbed. `MediaRecorder`/`getUserMedia` are mocked in `src/test/media-mocks.ts` since jsdom doesn't implement either.
 
 ## Build
@@ -46,9 +55,11 @@ src/
   lib/
     api.ts        typed client for the FastAPI backend
     recorder.ts   MediaRecorder wrapper for voice-memo capture
+    sessionTypes.ts  the user's session types: context, names, short codes
   pages/
     LogPage.tsx   manual logging form + recent sessions + voice-note recording
     HistoryPage.tsx  week-by-day calendar of done sessions (type codes, colored by pain or effort)
+    SettingsPage.tsx  add, edit, hide and delete session types
   test/           vitest setup, MSW server/handlers, MediaRecorder/getUserMedia mocks
 ```
 
