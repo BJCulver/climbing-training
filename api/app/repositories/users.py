@@ -12,7 +12,8 @@ def put(user: User) -> User:
 
 
 def get(user_id: uuid.UUID) -> User | None:
-    item = table("users").get_item(Key={"user_id": str(user_id)}).get("Item")
+    # Consistent, unlike the cognito_sub index: edits to a user start from this read.
+    item = table("users").get_item(Key={"user_id": str(user_id)}, ConsistentRead=True).get("Item")
     return from_item(User, item) if item else None
 
 

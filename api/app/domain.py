@@ -8,7 +8,6 @@ on write and ignored on read; they aren't part of these models.
 import enum
 import uuid
 from datetime import UTC, date, datetime
-
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator

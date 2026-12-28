@@ -13,6 +13,7 @@ real Bedrock calls outside the explicit @pytest.mark.eval suite.
 
 import json
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 import boto3
@@ -20,10 +21,12 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
 from ..config import get_settings
-from ..domain import AiStatus, Session, WorkoutEntry
+from ..domain import AiStatus, Session, SessionTypeDef, WorkoutEntry
 from ..repositories import sessions as sessions_repo
+from ..repositories import users as users_repo
 from ..repositories import workouts as workouts_repo
 from ..schemas import ExtractedSession
+from ..session_types import DEFAULT_SESSION_TYPES, types_for
 from .transcribe import session_id_from_job_name
 
 logger = logging.getLogger(__name__)
@@ -48,19 +51,34 @@ class ExtractionParseError(ValueError):
     """Bedrock's output didn't fit the expected schema."""
 
 
-def build_extraction_prompt(transcript: str) -> str:
+def _pickable(types: Sequence[SessionTypeDef]) -> list[SessionTypeDef]:
+    return [t for t in types if not t.archived]
+
+
+def build_extraction_prompt(transcript: str, types: Sequence[SessionTypeDef]) -> str:
+    """`types` are the user's session types; archived ones aren't offered to the model."""
+    pickable = _pickable(types)
     schema = ExtractedSession.model_json_schema()
+    key_schema = {"type": "string", "enum": [t.key for t in pickable]}
+    schema["properties"]["session_type"]["anyOf"] = [key_schema, {"type": "null"}]
+    schema["properties"]["extra_types"]["items"] = key_schema
+    type_list = "\n".join(f"- {t.key}: {t.label}" for t in pickable)
     return (
         f'Transcript:\n"""\n{transcript}\n"""\n\n'
+        f"The climber's session types (key: name) — use the key, only from this list, "
+        f"and null if none fits:\n{type_list}\n\n"
         "Extract the session as JSON matching this schema exactly "
         f"(respond with ONLY the JSON, no other text):\n{json.dumps(schema)}"
     )
 
 
-def parse_extraction_response(raw_model_output: str) -> ExtractedSession:
+def parse_extraction_response(
+    raw_model_output: str, types: Sequence[SessionTypeDef]
+) -> ExtractedSession:
     """
     Raises ExtractionParseError (never returns something half-valid)
-    if the model's output isn't valid JSON matching ExtractedSession —
+    if the model's output isn't valid JSON matching ExtractedSession, or
+    names a session type that isn't one of the user's current `types` —
     the caller must treat that as a failed extraction, not a partial
     success, per "never auto-commit an AI guess as ground truth."
     """
@@ -70,24 +88,38 @@ def parse_extraction_response(raw_model_output: str) -> ExtractedSession:
         raise ExtractionParseError(f"Model output wasn't valid JSON: {exc}") from exc
 
     try:
-        return ExtractedSession.model_validate(payload)
+        extracted = ExtractedSession.model_validate(payload)
     except ValidationError as exc:
         raise ExtractionParseError(f"Model output didn't match the schema: {exc}") from exc
 
+    known = {t.key for t in _pickable(types)}
+    unknown = {extracted.session_type, *extracted.extra_types} - known - {None}
+    if unknown:
+        raise ExtractionParseError(f"Model invented session types: {', '.join(sorted(unknown))}")
+    return extracted
 
-def invoke_bedrock(bedrock_client: Any, *, model_id: str, transcript: str) -> str:
+
+def invoke_bedrock(
+    bedrock_client: Any, *, model_id: str, transcript: str, types: Sequence[SessionTypeDef]
+) -> str:
     body = {
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 1024,
         "system": EXTRACTION_SYSTEM_PROMPT,
-        "messages": [{"role": "user", "content": build_extraction_prompt(transcript)}],
+        "messages": [{"role": "user", "content": build_extraction_prompt(transcript, types)}],
     }
     response = bedrock_client.invoke_model(modelId=model_id, body=json.dumps(body))
     response_body = json.loads(response["body"].read())
     return response_body["content"][0]["text"]
 
 
-def draft_from_text(session: Session, text: str, bedrock_client: Any, model_id: str) -> Session:
+def draft_from_text(
+    session: Session,
+    text: str,
+    bedrock_client: Any,
+    model_id: str,
+    types: Sequence[SessionTypeDef],
+) -> Session:
     """
     Turn free text (a transcript or a pasted note) into a draft on `session`:
     extracted fields + workout entries, ai_status ready_for_review — or
@@ -98,7 +130,8 @@ def draft_from_text(session: Session, text: str, bedrock_client: Any, model_id: 
     session.ai_processed = True
     try:
         extracted = parse_extraction_response(
-            invoke_bedrock(bedrock_client, model_id=model_id, transcript=text)
+            invoke_bedrock(bedrock_client, model_id=model_id, transcript=text, types=types),
+            types,
         )
     except (ExtractionParseError, ClientError, BotoCoreError):
         # Bad model output *or* Bedrock itself unavailable (throttled, no
@@ -167,4 +200,7 @@ def handler(event: dict, _context: Any) -> None:
         session.ai_status = AiStatus.extraction_failed
         sessions_repo.put(session)
         return
-    draft_from_text(session, transcript, bedrock_client, settings.bedrock_model_id)
+
+    user = users_repo.get(session.user_id)
+    types = types_for(user) if user else DEFAULT_SESSION_TYPES
+    draft_from_text(session, transcript, bedrock_client, settings.bedrock_model_id, types)

@@ -47,8 +47,9 @@ app/
   domain.py        Item models for each table
   dynamo.py        Table lookup, Decimal<->float conversion, paginated query helper
   schemas.py       API request/response contract
+  session_types.py Default session types, and lookups into a user's own list
   repositories/    One module per table — each encodes its access pattern
-  routers/         sessions, workout-entries, schedule, benchmarks, uploads
+  routers/         sessions, session-types, workout-entries, schedule, benchmarks, uploads
   services/
     transcribe.py  Lambda: S3 upload -> start Transcribe job
     extract.py     Lambda: Transcribe complete -> Bedrock extraction -> draft

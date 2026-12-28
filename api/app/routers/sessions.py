@@ -12,6 +12,7 @@ from ..repositories import workouts as workouts_repo
 from ..schemas import NoteCreate, SessionConfirm, SessionCreate, SessionRead, WorkoutEntryRead
 from ..services.extract import draft_from_text
 from ..services.transcribe import job_name_for_session
+from ..session_types import require_known, types_for
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -35,6 +36,7 @@ def get_bedrock_client(settings: Settings = Depends(get_settings)):
 
 @router.post("", response_model=SessionRead, status_code=201)
 def create_session(body: SessionCreate, user: User = Depends(current_user)) -> Session:
+    require_known(user, [body.session_type, *body.extra_types])
     session = Session(
         user_id=user.user_id,
         schedule_week_start=_week_start_for(user.user_id, body.date),
@@ -57,7 +59,9 @@ def create_from_note(
         schedule_week_start=_week_start_for(user.user_id, body.date),
         ai_status=AiStatus.transcribing,
     )
-    return draft_from_text(session, body.text, bedrock_client, settings.bedrock_model_id)
+    return draft_from_text(
+        session, body.text, bedrock_client, settings.bedrock_model_id, types_for(user)
+    )
 
 
 @router.get("/{session_id}", response_model=SessionRead)
@@ -87,6 +91,8 @@ def confirm_draft(
     session = _owned_session(session_id, user)
     if session.ai_status not in {AiStatus.ready_for_review, AiStatus.extraction_failed}:
         raise HTTPException(status_code=409, detail=f"Session is {session.ai_status.value}")
+    # Before touching entries: a rejected confirm must leave the draft intact.
+    require_known(user, [body.session_type, *body.extra_types])
 
     for entry in workouts_repo.list_for_session(user.user_id, session.session_id, session.date):
         workouts_repo.delete(entry)

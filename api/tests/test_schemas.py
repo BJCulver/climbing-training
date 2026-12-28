@@ -22,9 +22,10 @@ def test_session_create_rejects_out_of_range_pain(pain):
         SessionCreate(date="2027-01-06", pain=pain)
 
 
-def test_session_create_rejects_unknown_session_type():
+def test_session_create_rejects_malformed_session_type():
+    """Shape only — whether it's one of the user's types is checked by the router."""
     with pytest.raises(ValidationError):
-        SessionCreate(date="2027-01-06", session_type="not_a_real_type")
+        SessionCreate(date="2027-01-06", session_type="Not a key!")
 
 
 def test_extracted_session_defaults_to_empty_workout_entries():

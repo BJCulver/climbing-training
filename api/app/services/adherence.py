@@ -18,7 +18,9 @@ from ..domain import PlanTarget, Session, SessionTypeDef
 
 
 def _in_sentence(label: str) -> str:
-    """How a type reads mid-sentence: "Rope day" -> "rope day", but "ARC" stays."""
+    """How a type reads mid-sentence: "Rope day" -> "rope day",
+    "Board / strength" -> "board/strength", but "ARC" stays."""
+    label = label.replace(" / ", "/")
     return label if label.isupper() else label.lower()
 
 
