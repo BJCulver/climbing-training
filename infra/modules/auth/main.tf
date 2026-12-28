@@ -42,6 +42,11 @@ resource "aws_cognito_user_pool_client" "pwa" {
   allowed_oauth_scopes                 = ["openid", "email", "profile"]
   supported_identity_providers         = ["COGNITO"]
 
+  # Only the hosted sign-in page. Left unset, Cognito also allows direct password
+  # logins, whose tokens can change the password or delete the account; the demo
+  # account's password is public.
+  explicit_auth_flows = ["ALLOW_REFRESH_TOKEN_AUTH"]
+
   callback_urls = var.callback_urls
   logout_urls   = var.logout_urls
 

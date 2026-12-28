@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from mangum import Mangum
 
-from .routers import benchmarks, plan, schedule, session_types, sessions, uploads, workouts
+from .routers import benchmarks, me, plan, schedule, session_types, sessions, uploads, workouts
 
 app = FastAPI(title="Climbing Training API")
 
@@ -12,6 +12,7 @@ app.include_router(schedule.router)
 app.include_router(plan.router)
 app.include_router(benchmarks.router)
 app.include_router(uploads.router)
+app.include_router(me.router)
 
 
 @app.get("/health")

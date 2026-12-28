@@ -3,7 +3,8 @@ Fills a demo account with four months of made-up training, so every screen has
 something to show. Reuses Cycle 1's block templates, shifted to end today.
 
 It only ever writes to the account whose email is DEMO_EMAIL, and refuses if
-that account already has sessions.
+that account already has sessions. It leaves the account read-only, because its
+login is public (see README.md).
 
     python -m scripts.seed_demo <cognito sub of the demo account>
 """
@@ -31,7 +32,7 @@ from app.repositories import benchmarks, plans, schedule, sessions, users, worko
 from app.session_types import DEFAULT_SESSION_TYPES
 from scripts.seed_cycle_1 import TEMPLATES, _prescription
 
-DEMO_EMAIL = "demo@example.com"
+DEMO_EMAIL = "guest@example.com"
 
 FALL = (
     [("Aerobic Base", n) for n in (1, 2, 3, 4)]
@@ -165,6 +166,7 @@ def seed(user: User, today: date) -> dict[str, int]:
         *(t.model_copy() for t in DEFAULT_SESSION_TYPES),
         SessionTypeDef(key="yoga", label="Yoga", abbr="YG"),
     ]
+    user.read_only = True
     users.put(user)
 
     templates = {

@@ -122,7 +122,7 @@ export class ApiError extends Error {
   detail: string | null
 
   constructor(message: string, detail: string | null) {
-    super(message)
+    super(detail ?? message)
     this.detail = detail
   }
 }
@@ -158,6 +158,10 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
 }
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
+
+export function getMe(): Promise<{ read_only: boolean }> {
+  return request('/me')
+}
 
 export function createSession(body: SessionCreate): Promise<Session> {
   return request<Session>('/sessions', {

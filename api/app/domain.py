@@ -61,6 +61,8 @@ class User(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     # None until the user first edits their types; until then the defaults apply.
     session_types: list[SessionTypeDef] | None = None
+    # For the public demo account: it can look at everything and change nothing.
+    read_only: bool = False
 
 
 class Cycle(BaseModel):

@@ -14,6 +14,9 @@ import { localDate } from '../lib/constants'
 import { VoiceRecorder } from '../lib/recorder'
 import { pickableTypes, typeLabel, useSessionTypes } from '../lib/sessionTypes'
 
+/** The API's own explanation when it gave one. */
+const detailOr = (e: unknown, fallback: string) => (e instanceof ApiError && e.detail) || fallback
+
 export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   const [sessions, setSessions] = useState<Session[]>([])
   // Local date, not toISOString() (UTC) — an evening session would default to tomorrow.
@@ -33,6 +36,8 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   const [listFailed, setListFailed] = useState(false)
   const [note, setNote] = useState('')
   const [noteStatus, setNoteStatus] = useState<'idle' | 'working' | 'drafted' | 'error'>('idle')
+  const [noteError, setNoteError] = useState('')
+  const [uploadError, setUploadError] = useState('')
   const [recorder, setRecorder] = useState<VoiceRecorder | null>(null)
   const [recordingStatus, setRecordingStatus] = useState<
     'idle' | 'recording' | 'uploading' | 'uploaded' | 'error' | 'blocked'
@@ -67,8 +72,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
       })
     } catch (e) {
       // The form keeps its values, so trying again is one tap.
-      const reason = e instanceof ApiError ? e.detail : null
-      setSaveError(`Not saved. ${reason ?? 'Check your connection and try again.'}`)
+      setSaveError(`Not saved. ${detailOr(e, 'Check your connection and try again.')}`)
       setSaveStatus('idle')
       return
     }
@@ -89,7 +93,8 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
       setNote('')
       setNoteStatus('drafted')
       onDraftCreated?.()
-    } catch {
+    } catch (e) {
+      setNoteError(detailOr(e, "Couldn't process the note — try again."))
       setNoteStatus('error')
     }
   }
@@ -100,7 +105,8 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
       try {
         await uploadAudio(await recorder.stop(), date)
         setRecordingStatus('uploaded')
-      } catch {
+      } catch (e) {
+        setUploadError(detailOr(e, 'Upload failed — try again.'))
         setRecordingStatus('error')
       }
       return
@@ -184,7 +190,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
         </form>
         {noteStatus === 'working' && <p>Reading your note…</p>}
         {noteStatus === 'drafted' && <p>Draft ready — check it in Review.</p>}
-        {noteStatus === 'error' && <p role="alert">Couldn't process the note — try again.</p>}
+        {noteStatus === 'error' && <p role="alert">{noteError}</p>}
 
         <button type="button" onClick={handleRecordToggle}>
           {recordingStatus === 'recording' ? 'Stop recording' : 'Record a voice note'}
@@ -196,7 +202,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
         {recordingStatus === 'blocked' && (
           <p role="alert">Couldn't use the microphone. Allow it for this app, then try again.</p>
         )}
-        {recordingStatus === 'error' && <p role="alert">Upload failed — try again.</p>}
+        {recordingStatus === 'error' && <p role="alert">{uploadError}</p>}
       </section>
 
       <MeasurementForm />

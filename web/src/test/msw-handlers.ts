@@ -78,6 +78,7 @@ const pastWeek: WeekPlan = {
 }
 
 export const handlers = [
+  http.get(`${API_BASE_URL}/me`, () => HttpResponse.json({ read_only: false })),
   http.get(`${API_BASE_URL}/session-types`, () => HttpResponse.json(DEFAULT_SESSION_TYPES)),
   http.get(`${API_BASE_URL}/sessions`, ({ request }) => {
     const drafts = new URL(request.url).searchParams.get('drafts') === 'true'

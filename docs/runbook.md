@@ -74,6 +74,12 @@ If drafts come back "couldn't read this automatically", the reason is in the fun
 
 After the first apply, once you have a user id: `cd api && .venv/bin/python -m scripts.seed_cycle_1 <user_id>` (see `api/README.md`).
 
+## Guest account
+
+`guest@example.com` has a public password (in the README). Its `users` item has `read_only: true`, which makes the API refuse anything but reads.
+
+Its data doesn't move with the calendar. To refresh it, delete the sign-in account and create it again, then fill it: `cd api && .venv/bin/python -m scripts.seed_demo <its cognito sub>`.
+
 ## Rolling back
 
 - Infra: `terraform plan` against a previous commit's `.tf` files, or `terraform state` surgery for one-off fixes — document specific recipes here as they come up.

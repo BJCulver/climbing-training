@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { listDrafts, setTokenSource } from './lib/api'
+import { getMe, listDrafts, setTokenSource } from './lib/api'
 import {
   completeLogin,
   configFromEnv,
@@ -81,6 +81,7 @@ type Tab = 'week' | 'history' | 'plan' | 'log' | 'review' | 'tests' | 'settings'
 function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>('week')
   const [draftCount, setDraftCount] = useState(0)
+  const [readOnly, setReadOnly] = useState(false)
 
   const refreshDraftCount = () => {
     listDrafts()
@@ -88,6 +89,12 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
       .catch(() => {})
   }
   useEffect(refreshDraftCount, [])
+  useEffect(() => {
+    // Only a heads-up: the API is what refuses changes.
+    getMe()
+      .then((me) => setReadOnly(me.read_only))
+      .catch(() => {})
+  }, [])
 
   const tabs: [Tab, string, number?][] = [
     ['week', 'Week'],
@@ -112,6 +119,11 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
           </button>
         </div>
       </header>
+      {readOnly && (
+        <p className="read-only-banner" role="note">
+          Demo account: look around, but changes aren't saved.
+        </p>
+      )}
       <nav aria-label="Sections">
         {tabs.map(([key, label, count]) => (
           <button

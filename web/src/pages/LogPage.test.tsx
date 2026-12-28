@@ -171,4 +171,21 @@ describe('LogPage', () => {
     await user.click(screen.getByRole('button', { name: /record a voice note/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/microphone/i)
   })
+
+  it('explains when the account is read-only', async () => {
+    const detail = 'This is a read-only demo account, so nothing was changed.'
+    const refuse = () => HttpResponse.json({ detail }, { status: 403 })
+    server.use(
+      http.post(`${API_BASE_URL}/sessions`, refuse),
+      http.post(`${API_BASE_URL}/sessions/from-note`, refuse),
+      http.post(`${API_BASE_URL}/workout-entries`, refuse),
+    )
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+    await user.type(screen.getByLabelText(/^note$/i), 'easy day')
+    await user.click(screen.getByRole('button', { name: /turn into a draft/i }))
+    await user.click(screen.getByRole('button', { name: /save measurement/i }))
+    await waitFor(() => expect(screen.getAllByText(/read-only demo account/)).toHaveLength(3))
+  })
 })
