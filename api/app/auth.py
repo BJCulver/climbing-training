@@ -10,6 +10,9 @@ from anything the client sends.
 Local dev (no API Gateway): set DEV_AUTH_USER_SUB to act as that Cognito
 user. It's ignored whenever an API Gateway event is present, so it can't
 take effect in Lambda even if the env var were set there by mistake.
+
+Every route gets its user here, so this is also where a read-only account is
+stopped from changing anything or starting work that costs money.
 """
 
 from fastapi import Depends, HTTPException, Request
@@ -17,6 +20,8 @@ from fastapi import Depends, HTTPException, Request
 from .config import Settings, get_settings
 from .domain import User
 from .repositories import users as users_repo
+
+READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 def _claims_from_api_gateway(request: Request) -> dict | None:
@@ -48,4 +53,8 @@ def current_user(request: Request, settings: Settings = Depends(get_settings)) -
         # token means an account we created — provision its record on
         # first use rather than requiring a separate setup step.
         user = users_repo.put(User(cognito_sub=sub, email=claims.get("email", "")))
+    if user.read_only and request.method not in READ_METHODS:
+        raise HTTPException(
+            status_code=403, detail="This is a read-only demo account, so nothing was changed."
+        )
     return user

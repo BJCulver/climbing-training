@@ -122,7 +122,7 @@ export class ApiError extends Error {
   detail: string | null
 
   constructor(message: string, detail: string | null) {
-    super(message)
+    super(detail ?? message)
     this.detail = detail
   }
 }

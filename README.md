@@ -2,7 +2,12 @@
 
 A lightweight climbing log that makes it quick to record a session and easy to see whether you're sticking to your training plan. Type or say what you did, and Claude turns it into a draft for you to check.
 
-**Live app:** https://climbing-training.culver-climbs.workers.dev (accounts are invite-only)
+**Try it:** https://climbing-training.culver-climbs.workers.dev
+
+- Email: `guest@example.com`
+- Password: `Climb-Guest-2027`
+
+The guest account is read-only and full of made-up training. Real accounts are invite-only.
 
 | This week's targets | Pain and effort over time | Plan vs. what happened | Checking an AI draft |
 |---|---|---|---|

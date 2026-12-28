@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createWorkoutEntry } from '../lib/api'
+import { ApiError, createWorkoutEntry } from '../lib/api'
 import { EXERCISE_PRESETS, localDate } from '../lib/constants'
 
 /** Log one measurement (hangboard load, lift, bodyweight...) — what the charts are built from. */
@@ -8,6 +8,7 @@ export function MeasurementForm() {
   const [values, setValues] = useState<Record<string, string>>({})
   const [rpe, setRpe] = useState('')
   const [date, setDate] = useState(localDate)
+  const [error, setError] = useState('')
   const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle')
 
   const preset = EXERCISE_PRESETS.find((p) => p.exercise === exercise)!
@@ -24,7 +25,8 @@ export function MeasurementForm() {
       setValues({})
       setRpe('')
       setStatus('saved')
-    } catch {
+    } catch (e) {
+      setError((e instanceof ApiError && e.detail) || "Couldn't save — try again.")
       setStatus('error')
     }
   }
@@ -68,7 +70,7 @@ export function MeasurementForm() {
       </label>
       <button type="submit">Save measurement</button>
       {status === 'saved' && <p>Saved.</p>}
-      {status === 'error' && <p role="alert">Couldn't save — try again.</p>}
+      {status === 'error' && <p role="alert">{error}</p>}
     </form>
   )
 }

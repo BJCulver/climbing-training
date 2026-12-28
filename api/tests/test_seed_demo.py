@@ -31,6 +31,7 @@ def test_every_screen_has_something_to_show(client, act_as, demo_user):
     assert {"met", "missed", "over"} <= statuses
     assert len(client.get("/benchmarks/checkpoints").json()) == 6
     assert len(client.get("/benchmarks/results").json()) == 32
+    assert users.get(demo_user.user_id).read_only  # its login is public
 
 
 def test_refuses_any_other_account(sample_user):
