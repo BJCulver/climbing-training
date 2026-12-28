@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlsoDidPicker } from '../components/TypePicker'
 import { MeasurementForm } from '../components/MeasurementForm'
 import {
+  ApiError,
   createFromNote,
   createSession,
   listSessions,
@@ -27,15 +28,23 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   const [effort, setEffort] = useState('')
   const [pain, setPain] = useState('')
   const [notes, setNotes] = useState('')
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [listFailed, setListFailed] = useState(false)
   const [note, setNote] = useState('')
   const [noteStatus, setNoteStatus] = useState<'idle' | 'working' | 'drafted' | 'error'>('idle')
   const [recorder, setRecorder] = useState<VoiceRecorder | null>(null)
   const [recordingStatus, setRecordingStatus] = useState<
-    'idle' | 'recording' | 'uploading' | 'uploaded' | 'error'
+    'idle' | 'recording' | 'uploading' | 'uploaded' | 'error' | 'blocked'
   >('idle')
 
   async function refresh() {
-    setSessions(await listSessions())
+    try {
+      setSessions(await listSessions())
+      setListFailed(false)
+    } catch {
+      setListFailed(true)
+    }
   }
 
   useEffect(() => {
@@ -44,15 +53,26 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    await createSession({
-      date,
-      session_type: sessionType,
-      extra_types: extraTypes.filter((t) => t !== sessionType),
-      duration_min: duration ? Number(duration) : null,
-      effort: effort ? Number(effort) : null,
-      pain: pain ? Number(pain) : null,
-      notes: notes || null,
-    })
+    setSaveStatus('saving')
+    setSaveError(null)
+    try {
+      await createSession({
+        date,
+        session_type: sessionType,
+        extra_types: extraTypes.filter((t) => t !== sessionType),
+        duration_min: duration ? Number(duration) : null,
+        effort: effort ? Number(effort) : null,
+        pain: pain ? Number(pain) : null,
+        notes: notes || null,
+      })
+    } catch (e) {
+      // The form keeps its values, so trying again is one tap.
+      const reason = e instanceof ApiError ? e.detail : null
+      setSaveError(`Not saved. ${reason ?? 'Check your connection and try again.'}`)
+      setSaveStatus('idle')
+      return
+    }
+    setSaveStatus('saved')
     setExtraTypes([])
     setDuration('')
     setEffort('')
@@ -76,10 +96,9 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
 
   async function handleRecordToggle() {
     if (recordingStatus === 'recording' && recorder) {
-      const blob = await recorder.stop()
       setRecordingStatus('uploading')
       try {
-        await uploadAudio(blob, date)
+        await uploadAudio(await recorder.stop(), date)
         setRecordingStatus('uploaded')
       } catch {
         setRecordingStatus('error')
@@ -88,7 +107,12 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
     }
 
     const newRecorder = new VoiceRecorder()
-    await newRecorder.start()
+    try {
+      await newRecorder.start()
+    } catch {
+      setRecordingStatus('blocked')
+      return
+    }
     setRecorder(newRecorder)
     setRecordingStatus('recording')
   }
@@ -136,7 +160,11 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
 
-        <button type="submit">Log session</button>
+        <button type="submit" disabled={saveStatus === 'saving'}>
+          Log session
+        </button>
+        {saveStatus === 'saved' && <p role="status">Session logged.</p>}
+        {saveError && <p role="alert">{saveError}</p>}
       </form>
 
       <section aria-label="Quick capture">
@@ -165,6 +193,9 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
         {recordingStatus === 'uploaded' && (
           <p>Uploaded — it'll appear in Review once it's transcribed.</p>
         )}
+        {recordingStatus === 'blocked' && (
+          <p role="alert">Couldn't use the microphone. Allow it for this app, then try again.</p>
+        )}
         {recordingStatus === 'error' && <p role="alert">Upload failed — try again.</p>}
       </section>
 
@@ -172,6 +203,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
 
       <section>
         <h2>Recent sessions</h2>
+        {listFailed && <p>Couldn't load recent sessions.</p>}
         <ul>
           {sessions.map((session) => (
             <li key={session.session_id}>

@@ -169,6 +169,25 @@ describe('getAccessToken', () => {
     expect(localStorage.getItem('climbing.auth.tokens')).toBeNull()
   })
 
+  it('stays signed in when the refresh fails for want of a connection', async () => {
+    storeTokens(0, 'refresh-1')
+    server.use(http.post(`${config.domain}/oauth2/token`, () => HttpResponse.error()))
+    await expect(getAccessToken(config)).rejects.toThrow()
+
+    mockTokenEndpoint({ access_token: 'new', expires_in: 3600 })
+    expect(await getAccessToken(config)).toBe('new')
+  })
+
+  it('shares one refresh between calls made together', async () => {
+    storeTokens(0, 'refresh-1')
+    mockTokenEndpoint({ access_token: 'new', expires_in: 3600 })
+    expect(await Promise.all([getAccessToken(config), getAccessToken(config)])).toEqual([
+      'new',
+      'new',
+    ])
+    expect(tokenRequests).toHaveLength(1)
+  })
+
   it('signs out when expired with no refresh token', async () => {
     storeTokens(0)
     expect(await getAccessToken(config)).toBeNull()

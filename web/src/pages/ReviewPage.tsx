@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AlsoDidPicker } from '../components/TypePicker'
 import {
   confirmDraft,
@@ -15,7 +15,11 @@ import { pickableTypes, useSessionTypes } from '../lib/sessionTypes'
 interface EntryDraft {
   exercise: string
   metricsText: string
+  rpe: string
+  notes: string
 }
+
+const BLANK_ENTRY: EntryDraft = { exercise: '', metricsText: '', rpe: '', notes: '' }
 
 function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
   const { types } = useSessionTypes()
@@ -25,21 +29,45 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
   const [effort, setEffort] = useState(draft.effort?.toString() ?? '')
   const [pain, setPain] = useState(draft.pain?.toString() ?? '')
   const [notes, setNotes] = useState(draft.notes ?? '')
-  const [entries, setEntries] = useState<EntryDraft[]>([])
+  // Null until they load. Confirming replaces the saved entries with these, so
+  // confirming any earlier would delete them.
+  const [entries, setEntries] = useState<EntryDraft[] | null>(null)
+  const [entriesFailed, setEntriesFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    getSessionEntries(draft.session_id).then((loaded) =>
-      setEntries(loaded.map((e) => ({ exercise: e.exercise, metricsText: metricsToText(e.metrics) }))),
-    )
+  const loadEntries = useCallback(() => {
+    getSessionEntries(draft.session_id)
+      .then((loaded) => {
+        setEntries(
+          loaded.map((e) => ({
+            exercise: e.exercise,
+            metricsText: metricsToText(e.metrics),
+            rpe: e.rpe?.toString() ?? '',
+            notes: e.notes ?? '',
+          })),
+        )
+        setEntriesFailed(false)
+      })
+      .catch(() => setEntriesFailed(true))
   }, [draft.session_id])
+
+  useEffect(loadEntries, [loadEntries])
+
+  const editEntry = (index: number, change: Partial<EntryDraft>) =>
+    setEntries((all) => all && all.map((x, i) => (i === index ? { ...x, ...change } : x)))
 
   const transcribing = draft.ai_status === 'transcribing'
 
   async function confirm() {
+    if (!entries) return
     const workout_entries: WorkoutEntryInput[] = entries
       .filter((e) => e.exercise.trim())
-      .map((e) => ({ exercise: e.exercise.trim(), metrics: textToMetrics(e.metricsText) }))
+      .map((e) => ({
+        exercise: e.exercise.trim(),
+        metrics: textToMetrics(e.metricsText),
+        rpe: e.rpe ? Number(e.rpe) : null,
+        notes: e.notes.trim() || null,
+      }))
     try {
       await confirmDraft(draft.session_id, {
         session_type: sessionType || null,
@@ -106,37 +134,60 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
           </label>
 
           <h3>Measurements</h3>
-          {entries.map((entry, i) => (
+          {entriesFailed && (
+            <p role="alert">
+              Couldn't load the measurements for this draft.{' '}
+              <button type="button" onClick={loadEntries}>
+                Try again
+              </button>
+            </p>
+          )}
+          {!entries && !entriesFailed && <p>Loading measurements…</p>}
+          {entries?.map((entry, i) => (
             <fieldset key={i} aria-label={`Measurement ${i + 1}`}>
               <label>
                 Exercise
                 <input
                   value={entry.exercise}
-                  onChange={(e) =>
-                    setEntries(entries.map((x, j) => (j === i ? { ...x, exercise: e.target.value } : x)))
-                  }
+                  onChange={(e) => editEntry(i, { exercise: e.target.value })}
                 />
               </label>
               <label>
                 Metrics (one key=value per line)
                 <textarea
                   value={entry.metricsText}
-                  onChange={(e) =>
-                    setEntries(entries.map((x, j) => (j === i ? { ...x, metricsText: e.target.value } : x)))
-                  }
+                  onChange={(e) => editEntry(i, { metricsText: e.target.value })}
                 />
+              </label>
+              <label>
+                RPE (1-10)
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={entry.rpe}
+                  onChange={(e) => editEntry(i, { rpe: e.target.value })}
+                />
+              </label>
+              <label>
+                Comment
+                <input value={entry.notes} onChange={(e) => editEntry(i, { notes: e.target.value })} />
               </label>
               <button type="button" onClick={() => setEntries(entries.filter((_, j) => j !== i))}>
                 Remove measurement
               </button>
             </fieldset>
           ))}
-          <button type="button" onClick={() => setEntries([...entries, { exercise: '', metricsText: '' }])}>
+          <button
+            type="button"
+            disabled={!entries}
+            onClick={() => entries && setEntries([...entries, BLANK_ENTRY])}
+          >
             Add measurement
           </button>
 
           <div>
-            <button type="button" className="primary" onClick={confirm}>
+            <button type="button" className="primary" disabled={!entries} onClick={confirm}>
               Confirm
             </button>
           </div>
@@ -153,15 +204,35 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
 export function ReviewPage({ onChange }: { onChange?: () => void }) {
   const [drafts, setDrafts] = useState<Session[] | null>(null)
 
-  async function refresh() {
-    setDrafts(await listDrafts())
+  const [failed, setFailed] = useState(false)
+
+  const load = useCallback(() => {
+    listDrafts()
+      .then((loaded) => {
+        setDrafts(loaded)
+        setFailed(false)
+      })
+      .catch(() => setFailed(true))
+  }, [])
+
+  useEffect(load, [load])
+
+  function refresh() {
+    load()
     onChange?.()
   }
 
-  useEffect(() => {
-    listDrafts().then(setDrafts)
-  }, [])
-
+  if (failed) {
+    return (
+      <main>
+        <h1>Review</h1>
+        <p role="alert">Couldn't load your drafts. Check your connection.</p>
+        <button type="button" onClick={load}>
+          Try again
+        </button>
+      </main>
+    )
+  }
   if (drafts === null) return <p>Loading drafts…</p>
 
   return (
