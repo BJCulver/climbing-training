@@ -45,3 +45,9 @@ def test_every_write_is_refused(demo, method, path):
 @pytest.mark.parametrize("path", ["/sessions", "/plan/weeks", "/session-types"])
 def test_reading_works(demo, path):
     assert demo.get(path).status_code == 200
+
+
+def test_the_app_can_tell_which_accounts_are_read_only(demo, act_as, sample_user):
+    assert demo.get("/me").json() == {"read_only": True}
+    act_as(sample_user)
+    assert demo.get("/me").json() == {"read_only": False}

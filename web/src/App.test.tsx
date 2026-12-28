@@ -157,4 +157,26 @@ describe('App', () => {
     await vi.waitFor(() => expect(seen).toContain('Bearer renewed'))
     expect(seen).not.toContain('Bearer tok')
   })
+
+  it('tells guests on a read-only account that changes are not saved', async () => {
+    server.use(http.get(`${API_BASE_URL}/me`, () => HttpResponse.json({ read_only: true })))
+    signIn()
+    render(<App config={config} />)
+    expect(await screen.findByRole('note')).toHaveTextContent(/changes aren't saved/i)
+  })
+
+  it('shows no such notice on a normal account', async () => {
+    let asked = false
+    server.use(
+      http.get(`${API_BASE_URL}/me`, () => {
+        asked = true
+        return HttpResponse.json({ read_only: false })
+      }),
+    )
+    signIn()
+    render(<App config={config} />)
+    await vi.waitFor(() => expect(asked).toBe(true))
+    await screen.findByRole('button', { name: 'Review (1)' })
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
 })

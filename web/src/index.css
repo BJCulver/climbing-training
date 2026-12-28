@@ -91,6 +91,15 @@ body {
   border-color: var(--accent);
 }
 
+.read-only-banner {
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
 nav[aria-label='Sections'] {
   position: fixed;
   inset: auto 0 0 0;
