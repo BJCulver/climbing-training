@@ -35,6 +35,16 @@ ModuleRegistry.registerModules([
   TooltipModule,
 ])
 
+// The app's own colors, so the grid follows light and dark mode with everything else.
+const gridTheme = themeQuartz.withParams({
+  backgroundColor: 'var(--surface)',
+  foregroundColor: 'var(--text)',
+  headerBackgroundColor: 'var(--surface-2)',
+  borderColor: 'var(--border)',
+  accentColor: 'var(--accent)',
+  browserColorScheme: 'inherit',
+})
+
 /**
  * The whole cycle as a grid: one row per calendar week, one column per
  * session type. Cells hold targets ("2", or "1–3" with a cap) and, once a
@@ -129,7 +139,7 @@ export function PlanPage() {
       {message && <p role="status">{message}</p>}
       <div className="plan-grid">
         <AgGridReact<PlanRow>
-          theme={themeQuartz}
+          theme={gridTheme}
           rowData={rows}
           columnDefs={columnDefs}
           // Rows are a calendar; sorting by a column would only scramble the weeks.

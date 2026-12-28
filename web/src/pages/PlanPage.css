@@ -1,10 +1,10 @@
 /* The grid scrolls sideways on a phone; the week column stays pinned. */
 .plan-grid { width: 100%; overflow-x: auto; margin: 0 -16px; width: calc(100% + 32px); }
 main:has(.plan-grid) > p { font-size: 0.875rem; }
-.plan-cell-met { background: #d9f2d9; }
-.plan-cell-on_track { background: #f2f2f2; }
-.plan-cell-at_risk { background: #fff1c2; }
-.plan-cell-missed { background: #f8d4d4; }
-.plan-cell-over { background: #ffd8b0; }
+.plan-cell-met { background: var(--ok-soft); color: var(--text); }
+.plan-cell-on_track { background: var(--surface-2); color: var(--text); }
+.plan-cell-at_risk { background: var(--warn-soft); color: var(--text); }
+.plan-cell-missed { background: var(--danger-soft); color: var(--text); }
+.plan-cell-over { background: var(--over-soft); color: var(--text); }
 .plan-row-current { font-weight: 600; }
 .plan-legend span { display: inline-block; padding: 0 0.5em; margin-right: 0.5em; border-radius: 3px; }
