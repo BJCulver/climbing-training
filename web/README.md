@@ -5,10 +5,11 @@ React + TypeScript PWA (Vite). Talks to the `api/` backend; see `../docs/archite
 ## Local dev
 
 ```
-npm install
-cp .env.example .env.local
+../scripts/setup.sh && source ../scripts/env.sh
 npm run dev
 ```
+
+Uses the live API and your real data (`.env`). For a local API, copy `.env.example` to `.env.local`.
 
 ## Tests
 
@@ -44,7 +45,7 @@ npm run build:android                       # vite build --mode capacitor (no se
 cd android && ./gradlew assembleDebug       # -> app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, platform 37). In this dev box they live in `~/.local/jdk/` and `~/Android/Sdk/`. API URL and Cognito settings come from `.env.local` at build time, same as `npm run build`.
+Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, platform 37). In this dev box they live in `~/.local/jdk/` and `~/Android/Sdk/`. API URL and Cognito settings come from `.env` at build time, same as `npm run build`.
 
 Inside the app, pages are served from `https://localhost`. Cognito's sign-in page loads in the same WebView (`server.allowNavigation` in `capacitor.config.ts`), so its redirect to `https://localhost/callback` lands back in the app. That origin must be in Terraform's `callback_urls`, `logout_urls` and `cors_allowed_origins` (it is, in `infra/envs/dev/variables.tf`).
 
@@ -65,8 +66,6 @@ src/
 
 ## Known gaps (later phases, not yet done)
 
-- No auth — `VITE_DEV_USER_ID` stands in for the signed-in user until the Cognito Hosted UI (OAuth2 Authorization Code + PKCE) flow is wired up.
-- No Review page yet — the backend's AI-extraction pipeline (`api/app/services/extract.py`) writes a draft onto the `sessions` row, but there's no UI to show/confirm it, and no API endpoint to edit/confirm it either (both Phase 3 scope per the plan).
 - No Dashboard/charts yet (Phase 4).
 
 ## Dependency note

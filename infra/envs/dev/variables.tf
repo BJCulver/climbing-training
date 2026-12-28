@@ -36,6 +36,17 @@ variable "cors_allowed_origins" {
   default     = ["http://localhost:5173", "https://localhost"]
 }
 
+variable "web_origin" {
+  description = "Origin the web app is served from; added to the callback, logout and CORS lists. Set in web.auto.tfvars."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.web_origin == null || can(regex("^https://[^/]+$", var.web_origin))
+    error_message = "Must be https:// and a host, with no path or trailing slash."
+  }
+}
+
 variable "bedrock_model_id" {
   description = "Bedrock model ID for the extraction call. Pick a current Claude model available in your region/account — check `aws bedrock list-foundation-models` once credentials exist, don't assume a specific ID here."
   type        = string

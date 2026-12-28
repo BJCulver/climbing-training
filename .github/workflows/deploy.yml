@@ -1,0 +1,140 @@
+# Actions > deploy > Run workflow. Plans the change, waits for your approval,
+# then updates the API and the web app. Setup and details: docs/runbook.md.
+#
+# This repo is public, and so are these logs: print names, never values.
+name: deploy
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  TERRAFORM_VERSION: 1.17.3 # keep in step with scripts/setup.sh
+  PLAN_FILES: s3://climbing-app-tfstate-${{ secrets.AWS_ACCOUNT_ID }}/climbing-app/plans/${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      plan_files: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Build the API
+        run: api/build.sh
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/climbing-github-plan
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Plan
+        working-directory: infra/envs/dev
+        run: |
+          ../../configure.sh dev
+          terraform init -input=false -backend-config=backend.hcl > /dev/null
+          terraform plan -input=false -out=tfplan > /dev/null
+
+      - name: Check and summarise
+        working-directory: infra/envs/dev
+        run: |
+          set -o pipefail
+          terraform show -json tfplan | python3 ../../../scripts/check-plan.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # In the private state bucket: artifacts on a public repo can be downloaded by anyone.
+      - name: Keep the plan for the deploy job
+        run: |
+          aws s3 cp --only-show-errors infra/envs/dev/tfplan "$PLAN_FILES/tfplan"
+          aws s3 cp --only-show-errors infra/modules/api/.build/api-lambda.zip "$PLAN_FILES/api-lambda.zip"
+
+  api:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production # waits for approval
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PLAN_FILES: s3://climbing-app-tfstate-${{ secrets.AWS_ACCOUNT_ID }}/climbing-app/plans/${{ needs.plan.outputs.plan_files }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/climbing-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Apply exactly the approved plan
+        working-directory: infra/envs/dev
+        run: |
+          mkdir -p ../../modules/api/.build
+          aws s3 cp --only-show-errors "$PLAN_FILES/api-lambda.zip" ../../modules/api/.build/api-lambda.zip
+          aws s3 cp --only-show-errors "$PLAN_FILES/tfplan" tfplan
+          ../../configure.sh dev
+          terraform init -input=false -backend-config=backend.hcl > /dev/null
+          terraform apply -input=false tfplan > /dev/null
+
+      - name: Check the API starts
+        run: |
+          aws lambda wait function-updated-v2 --function-name climbing-dev-api
+          aws lambda invoke --function-name climbing-dev-api --cli-binary-format raw-in-base64-out \
+            --payload file://scripts/health-event.json reply.json > /dev/null
+          jq -e '.statusCode == 200' reply.json > /dev/null || { echo "The API didn't answer its health check"; exit 1; }
+
+      - name: Clean up the plan
+        if: always()
+        run: aws s3 rm --recursive --only-show-errors "$PLAN_FILES/"
+
+  # Separate job, so Cloudflare's tool never runs with AWS access.
+  web:
+    needs: api
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Build
+        working-directory: web
+        run: npm ci && npm run build
+      - name: Publish to Cloudflare
+        working-directory: web
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Web app not published: Cloudflare isn't set up yet (docs/runbook.md)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npx --yes wrangler@4.177.0 deploy

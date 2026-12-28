@@ -52,6 +52,12 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.this.id
   name        = "$default"
   auto_deploy = true
+
+  # Far above one person's use; caps what someone hammering the API can cost.
+  default_route_settings {
+    throttling_rate_limit  = 20 # requests per second, sustained
+    throttling_burst_limit = 50
+  }
 }
 
 resource "aws_apigatewayv2_integration" "lambda" {
