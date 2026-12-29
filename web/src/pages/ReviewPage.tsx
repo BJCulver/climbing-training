@@ -9,7 +9,8 @@ import {
   type SessionType,
   type WorkoutEntryInput,
 } from '../lib/api'
-import { metricsToText, textToMetrics } from '../lib/metricsText'
+import { metricsToText, textToMetrics, unreadableLines } from '../lib/metricsText'
+import { failure } from '../lib/report'
 import { pickableTypes, useSessionTypes } from '../lib/sessionTypes'
 
 interface EntryDraft {
@@ -32,7 +33,7 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
   // Null until they load. Confirming replaces the saved entries with these, so
   // confirming any earlier would delete them.
   const [entries, setEntries] = useState<EntryDraft[] | null>(null)
-  const [entriesFailed, setEntriesFailed] = useState(false)
+  const [entriesError, setEntriesError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const loadEntries = useCallback(() => {
@@ -46,9 +47,9 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
             notes: e.notes ?? '',
           })),
         )
-        setEntriesFailed(false)
+        setEntriesError(null)
       })
-      .catch(() => setEntriesFailed(true))
+      .catch((e) => setEntriesError(failure('load draft measurements', e)))
   }, [draft.session_id])
 
   useEffect(loadEntries, [loadEntries])
@@ -60,6 +61,15 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
 
   async function confirm() {
     if (!entries) return
+    const unreadable = entries.flatMap((e) => unreadableLines(e.metricsText))
+    if (unreadable.length > 0) {
+      setError(`Not saved. Write each metric as name=value. Couldn't read: ${unreadable.join(', ')}`)
+      return
+    }
+    if (entries.some((e) => !e.exercise.trim() && (e.metricsText.trim() || e.rpe || e.notes.trim()))) {
+      setError('Not saved. Each measurement needs an exercise name.')
+      return
+    }
     const workout_entries: WorkoutEntryInput[] = entries
       .filter((e) => e.exercise.trim())
       .map((e) => ({
@@ -80,7 +90,7 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
       })
       onDone()
     } catch (e) {
-      setError((e as Error).message)
+      setError(`Not saved. ${failure('confirm draft', e)}`)
     }
   }
 
@@ -89,7 +99,7 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
       await deleteSession(draft.session_id)
       onDone()
     } catch (e) {
-      setError((e as Error).message)
+      setError(`Not discarded. ${failure('discard draft', e)}`)
     }
   }
 
@@ -134,15 +144,15 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
           </label>
 
           <h3>Measurements</h3>
-          {entriesFailed && (
+          {entriesError && (
             <p role="alert">
-              Couldn't load the measurements for this draft.{' '}
+              Couldn't load the measurements for this draft. {entriesError}{' '}
               <button type="button" onClick={loadEntries}>
                 Try again
               </button>
             </p>
           )}
-          {!entries && !entriesFailed && <p>Loading measurements…</p>}
+          {!entries && !entriesError && <p>Loading measurements…</p>}
           {entries?.map((entry, i) => (
             <fieldset key={i} aria-label={`Measurement ${i + 1}`}>
               <label>
@@ -204,15 +214,15 @@ function DraftCard({ draft, onDone }: { draft: Session; onDone: () => void }) {
 export function ReviewPage({ onChange }: { onChange?: () => void }) {
   const [drafts, setDrafts] = useState<Session[] | null>(null)
 
-  const [failed, setFailed] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(() => {
     listDrafts()
       .then((loaded) => {
         setDrafts(loaded)
-        setFailed(false)
+        setLoadError(null)
       })
-      .catch(() => setFailed(true))
+      .catch((e) => setLoadError(failure('load drafts', e)))
   }, [])
 
   useEffect(load, [load])
@@ -222,11 +232,11 @@ export function ReviewPage({ onChange }: { onChange?: () => void }) {
     onChange?.()
   }
 
-  if (failed) {
+  if (loadError) {
     return (
       <main>
         <h1>Review</h1>
-        <p role="alert">Couldn't load your drafts. Check your connection.</p>
+        <p role="alert">Couldn't load your drafts. {loadError}</p>
         <button type="button" onClick={load}>
           Try again
         </button>

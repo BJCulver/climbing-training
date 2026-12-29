@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ApiError, createWorkoutEntry } from '../lib/api'
+import { createWorkoutEntry } from '../lib/api'
 import { EXERCISE_PRESETS, localDate } from '../lib/constants'
+import { failure } from '../lib/report'
 
 /** Log one measurement (hangboard load, lift, bodyweight...) — what the charts are built from. */
 export function MeasurementForm() {
@@ -26,7 +27,7 @@ export function MeasurementForm() {
       setRpe('')
       setStatus('saved')
     } catch (e) {
-      setError((e instanceof ApiError && e.detail) || "Couldn't save — try again.")
+      setError(`Not saved. ${failure('save measurement', e)}`)
       setStatus('error')
     }
   }

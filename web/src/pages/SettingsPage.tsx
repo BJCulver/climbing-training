@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import {
-  ApiError,
   createSessionType,
   deleteSessionType,
   updateSessionType,
   type SessionTypeDef,
 } from '../lib/api'
+import { failure } from '../lib/report'
 import { MAX_ABBR, suggestAbbr, useSessionTypes } from '../lib/sessionTypes'
 import './SettingsPage.css'
 
@@ -89,8 +89,7 @@ export function SettingsPage() {
       setMessage({ role: 'status', text: done })
       return true
     } catch (e) {
-      const detail = e instanceof ApiError ? e.detail : null
-      setMessage({ role: 'alert', text: detail ?? `Couldn't save: ${(e as Error).message}` })
+      setMessage({ role: 'alert', text: failure('change session types', e) })
       return false
     } finally {
       setBusy(false)
@@ -124,7 +123,7 @@ export function SettingsPage() {
   return (
     <main>
       <h1>Settings</h1>
-      {loadError && <p role="alert">Couldn't load your session types: {loadError}</p>}
+      {loadError && <p role="alert">Couldn't load your session types. {loadError}</p>}
       {message && (
         <p className="settings-message" role={message.role}>
           {message.text}

@@ -16,6 +16,7 @@ WRITES = sorted(
     for route in app.routes
     if isinstance(route, APIRoute)
     for method in route.methods - {"GET", "HEAD", "OPTIONS"}
+    if route.path != "/client-errors"  # only writes to the log; see test_client_errors.py
 )
 
 

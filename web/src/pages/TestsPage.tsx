@@ -7,6 +7,7 @@ import {
   type TestResult,
 } from '../lib/api'
 import { BENCHMARK_TESTS, localDate } from '../lib/constants'
+import { failure } from '../lib/report'
 
 export function TestsPage() {
   const [checkpoints, setCheckpoints] = useState<TestCheckpoint[]>([])
@@ -15,6 +16,7 @@ export function TestsPage() {
   const [testName, setTestName] = useState(BENCHMARK_TESTS[0].name)
   const [value, setValue] = useState('')
   const [date, setDate] = useState(localDate)
+  const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -22,12 +24,13 @@ export function TestsPage() {
       .then(([cps, res]) => {
         setCheckpoints(cps)
         setResults(res)
+        setLoaded(true)
         // Default to the next checkpoint that hasn't happened yet, else the last one.
         const today = localDate()
         const next = cps.find((c) => c.planned_date >= today) ?? cps[cps.length - 1]
         if (next) setCheckpointId(next.checkpoint_id)
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e) => setError(`Couldn't load your tests. ${failure('load tests', e)}`))
   }, [])
 
   const unit = BENCHMARK_TESTS.find((t) => t.name === testName)!.unit
@@ -46,7 +49,7 @@ export function TestsPage() {
       setValue('')
       setError(null)
     } catch (e) {
-      setError((e as Error).message)
+      setError(`Not saved. ${failure('save test result', e)}`)
     }
   }
 
@@ -91,7 +94,7 @@ export function TestsPage() {
 
       <section aria-label="Results so far">
         <h2>Results so far</h2>
-        {byTest.size === 0 && <p>No results yet.</p>}
+        {loaded && byTest.size === 0 && <p>No results yet.</p>}
         <ul>
           {[...byTest.entries()].map(([name, rs]) => (
             <li key={name}>

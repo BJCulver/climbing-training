@@ -147,7 +147,7 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your session types")
     await userEvent.type(screen.getByLabelText('Name'), 'Campus')
     await userEvent.click(screen.getByRole('button', { name: 'Add type' }))
-    expect(await screen.findByText(/Couldn't save: .*500/)).toBeInTheDocument()
+    expect(await screen.findByText('The server had a problem. Try again in a minute.')).toBeInTheDocument()
   })
 })
 

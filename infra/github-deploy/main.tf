@@ -95,7 +95,7 @@ locals {
     {
       Sid    = "ReadAlertSetup"
       Effect = "Allow"
-      Action = ["sns:GetTopicAttributes", "sns:ListTagsForResource", "cloudwatch:ListTagsForResource", "logs:DescribeMetricFilters"]
+      Action = ["sns:GetTopicAttributes", "sns:ListTagsForResource", "cloudwatch:ListTagsForResource", "logs:DescribeMetricFilters", "logs:ListTagsForResource", "logs:ListTagsLogGroup"]
       Resource = [
         "arn:aws:sns:${local.regional}:${local.name}-*",
         "arn:aws:cloudwatch:${local.regional}:alarm:${local.name}-*",
@@ -103,9 +103,10 @@ locals {
       ]
     },
     {
-      Sid      = "ReadAlarms"
+      # Names and settings only, not what the logs say.
+      Sid      = "ReadAlarmsAndLogGroups"
       Effect   = "Allow"
-      Action   = "cloudwatch:DescribeAlarms"
+      Action   = ["cloudwatch:DescribeAlarms", "logs:DescribeLogGroups"]
       Resource = "*"
     },
     {

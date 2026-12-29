@@ -92,3 +92,11 @@ module "alerts" {
     extract          = module.pipeline.extract_function_name
   }
 }
+
+# Lambda made these log groups itself, before Terraform managed them. In a new
+# AWS account they won't exist yet: delete this block there.
+import {
+  for_each = toset(["api", "start-transcribe", "extract"])
+  to       = module.alerts.aws_cloudwatch_log_group.functions[each.key]
+  id       = "/aws/lambda/${var.name_prefix}-${each.key}"
+}

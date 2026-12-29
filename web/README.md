@@ -56,6 +56,8 @@ src/
   App.tsx         sign-in, navigation, the read-only banner
   lib/
     api.ts        typed client for the API
+    errors.ts     the kinds of error the app expects
+    report.ts     what to tell the person, and sending bugs to CloudWatch
     auth.ts       Cognito sign-in and token renewal
     recorder.ts   voice-note recording
     sessionTypes.ts  the user's session types: context, names, short codes

@@ -7,6 +7,7 @@ import {
   type ColorMetric,
 } from '../lib/calendar'
 import { formatDay, localDate } from '../lib/constants'
+import { failure } from '../lib/report'
 import { pickableTypes, sessionAbbr, typeLabel, useSessionTypes } from '../lib/sessionTypes'
 import './HistoryPage.css'
 
@@ -30,12 +31,12 @@ export function HistoryPage() {
   useEffect(() => {
     listSessions()
       .then(setSessions)
-      .catch((e: Error) => setError(e.message))
+      .catch((e) => setError(failure('load history', e)))
   }, [])
 
   const weeks = useMemo(() => buildCalendar(sessions ?? [], today), [sessions, today])
 
-  if (error) return <main><p role="alert">Couldn't load sessions: {error}</p></main>
+  if (error) return <main><p role="alert">Couldn't load sessions. {error}</p></main>
   if (!sessions) return <main><p>Loading…</p></main>
 
   // Hidden types stay in the legend while the calendar still shows them.

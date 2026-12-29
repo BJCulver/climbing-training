@@ -12,6 +12,8 @@
  * it relies on the app not having an XSS hole.
  */
 
+import { reach, UserFacingError } from './errors'
+
 export interface AuthConfig {
   domain: string // e.g. https://climbing-app-dev-bjculver.auth.us-east-1.amazoncognito.com
   clientId: string
@@ -78,7 +80,7 @@ export async function login(
 class TokenRejectedError extends Error {}
 
 async function tokenRequest(config: AuthConfig, body: Record<string, string>): Promise<StoredTokens> {
-  const response = await fetch(`${config.domain}/oauth2/token`, {
+  const response = await reach(`${config.domain}/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: config.clientId, ...body }),
@@ -106,7 +108,15 @@ function saveTokens(tokens: StoredTokens): void {
 
 function loadTokens(): StoredTokens | null {
   const raw = localStorage.getItem(TOKENS_KEY)
-  return raw ? (JSON.parse(raw) as StoredTokens) : null
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as StoredTokens
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    // Unreadable, so signing in again is the only way out.
+    localStorage.removeItem(TOKENS_KEY)
+    return null
+  }
 }
 
 // One exchange per callback URL. React StrictMode (dev) runs effects twice;
@@ -128,7 +138,7 @@ async function exchangeCallback(config: AuthConfig, callbackUrl: string): Promis
   const url = new URL(callbackUrl)
   const cognitoError = url.searchParams.get('error')
   if (cognitoError) {
-    throw new Error(url.searchParams.get('error_description') ?? cognitoError)
+    throw new UserFacingError(url.searchParams.get('error_description') ?? cognitoError)
   }
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state')
@@ -136,11 +146,11 @@ async function exchangeCallback(config: AuthConfig, callbackUrl: string): Promis
   sessionStorage.removeItem(PENDING_KEY)
 
   if (!code || !state || !pendingRaw) {
-    throw new Error('Not a valid login callback')
+    throw new UserFacingError('This sign-in link is no longer valid. Sign in again.')
   }
   const pending = JSON.parse(pendingRaw) as { verifier: string; state: string }
   if (pending.state !== state) {
-    throw new Error('Login state mismatch')
+    throw new UserFacingError('This sign-in was started somewhere else. Sign in again.')
   }
 
   saveTokens(
