@@ -2,6 +2,7 @@ import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { server } from '../test/msw-server'
 import {
+  createFromNote,
   API_BASE_URL,
   createSession,
   listSessions,
@@ -9,6 +10,7 @@ import {
   setTokenSource,
   uploadAudio,
 } from './api'
+import { describe as describeError } from './report'
 
 describe('api client', () => {
   afterEach(() => setTokenSource(null))
@@ -86,6 +88,26 @@ describe('api client', () => {
     const result = await presignUpload('audio/webm', '2027-01-06')
     expect(result.s3_key).toContain('uploads/')
     expect(result.upload_url).toContain('s3.amazonaws.com')
+  })
+})
+
+describe('refusals', () => {
+  const refuse = (status: number, body: object) =>
+    server.use(http.post(`${API_BASE_URL}/sessions/from-note`, () => HttpResponse.json(body, { status })))
+  const send = () => createFromNote('2027-01-06', 'x').catch(describeError)
+
+  it.each([
+    [['body', 'effort'], 'Input should be less than or equal to 10', 'Check effort: Input should be less than or equal to 10.'],
+    [['body', 'workout_entries', 0, 'rpe'], 'Input should be a valid integer', 'Check rpe: Input should be a valid integer.'],
+    [['body', 'max_count'], "Value error, max_count can't be below count", "Check max count: max_count can't be below count."],
+  ])('says which field the API refused, and why', async (loc, msg, message) => {
+    refuse(422, { detail: [{ loc, msg }] })
+    expect(await send()).toBe(message)
+  })
+
+  it('says to slow down when API Gateway does', async () => {
+    refuse(429, { message: 'Too Many Requests' })
+    expect(await send()).toMatch(/^Too many requests just now/)
   })
 })
 

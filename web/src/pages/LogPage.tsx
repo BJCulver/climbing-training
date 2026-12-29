@@ -1,45 +1,58 @@
-import { useEffect, useState } from 'react'
-import { AlsoDidPicker } from '../components/TypePicker'
+import { useEffect, useRef, useState } from 'react'
+import { DateInput } from '../components/DateInput'
 import { MeasurementForm } from '../components/MeasurementForm'
+import { SessionDetails } from '../components/SessionDetails'
+import { AlsoDidPicker } from '../components/TypePicker'
 import {
   createFromNote,
   createSession,
   listSessions,
+  MAX_NOTE_LENGTH,
   uploadAudio,
   type Session,
   type SessionType,
 } from '../lib/api'
-import { localDate } from '../lib/constants'
+import { NO_DETAILS, detailsForApi } from '../lib/details'
 import { VoiceRecorder } from '../lib/recorder'
 import { failure } from '../lib/report'
 import { pickableTypes, typeLabel, useSessionTypes } from '../lib/sessionTypes'
+import { useLogDate } from '../lib/today'
 
-export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
+/**
+ * Stays mounted once opened (App.tsx), so switching tabs doesn't cost a
+ * recording or anything half-typed. `active` is false while another tab shows.
+ */
+export function LogPage({
+  active = true,
+  onDraftCreated,
+  onRecordingChange,
+}: {
+  active?: boolean
+  onDraftCreated?: () => void
+  onRecordingChange?: (recording: boolean) => void
+}) {
   const [sessions, setSessions] = useState<Session[]>([])
-  // Local date, not toISOString() (UTC) — an evening session would default to tomorrow.
-  const [date, setDate] = useState(localDate)
+  const { date, setDate, today } = useLogDate()
   const { types, error: typesError } = useSessionTypes()
   const options = pickableTypes(types)
   // Until one is picked, the first in the list — which can change once the list loads.
   const [pickedType, setSessionType] = useState<SessionType | null>(null)
   const sessionType = pickedType ?? options[0]?.key ?? null
   const [extraTypes, setExtraTypes] = useState<SessionType[]>([])
-  const [duration, setDuration] = useState('')
-  const [effort, setEffort] = useState('')
-  const [pain, setPain] = useState('')
-  const [notes, setNotes] = useState('')
+  const [details, setDetails] = useState(NO_DETAILS)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [noteStatus, setNoteStatus] = useState<'idle' | 'working' | 'drafted' | 'error'>('idle')
   const [noteError, setNoteError] = useState('')
+  const noteExcess = note.length - MAX_NOTE_LENGTH
   const [voiceError, setVoiceError] = useState('')
   // Kept until it's uploaded: a failed upload mustn't cost the recording.
   const [recording, setRecording] = useState<Blob | null>(null)
-  const [recorder, setRecorder] = useState<VoiceRecorder | null>(null)
+  const recorder = useRef<VoiceRecorder | null>(null)
   const [recordingStatus, setRecordingStatus] = useState<
-    'idle' | 'recording' | 'uploading' | 'uploaded' | 'error'
+    'idle' | 'starting' | 'recording' | 'uploading' | 'uploaded' | 'error'
   >('idle')
 
   async function refresh() {
@@ -52,8 +65,14 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   }
 
   useEffect(() => {
-    refresh()
-  }, [])
+    if (active) refresh()
+  }, [active])
+
+  // Signing out is the one way this goes away; don't leave the microphone on.
+  useEffect(() => () => recorder.current?.cancel(), [])
+
+  const isRecording = recordingStatus === 'recording'
+  useEffect(() => onRecordingChange?.(isRecording), [isRecording, onRecordingChange])
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -64,10 +83,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
         date,
         session_type: sessionType,
         extra_types: extraTypes.filter((t) => t !== sessionType),
-        duration_min: duration ? Number(duration) : null,
-        effort: effort ? Number(effort) : null,
-        pain: pain ? Number(pain) : null,
-        notes: notes || null,
+        ...detailsForApi(details),
       })
     } catch (e) {
       // The form keeps its values, so trying again is one tap.
@@ -77,10 +93,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
     }
     setSaveStatus('saved')
     setExtraTypes([])
-    setDuration('')
-    setEffort('')
-    setPain('')
-    setNotes('')
+    setDetails(NO_DETAILS)
     await refresh()
   }
 
@@ -88,7 +101,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
     event.preventDefault()
     setNoteStatus('working')
     try {
-      await createFromNote(date, note)
+      await createFromNote(date || today, note)
       setNote('')
       setNoteStatus('drafted')
       onDraftCreated?.()
@@ -101,7 +114,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   async function upload(audio: Blob) {
     setRecordingStatus('uploading')
     try {
-      await uploadAudio(audio, date)
+      await uploadAudio(audio, date || today)
       setRecording(null)
       setRecordingStatus('uploaded')
     } catch (e) {
@@ -110,32 +123,33 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
     }
   }
 
-  async function handleRecordToggle() {
-    if (recordingStatus === 'recording' && recorder) {
-      let audio: Blob
-      try {
-        audio = await recorder.stop()
-      } catch (e) {
-        setVoiceError(failure('stop recording', e))
-        setRecordingStatus('error')
-        return
-      }
-      setRecording(audio)
-      await upload(audio)
-      return
-    }
-
-    const newRecorder = new VoiceRecorder()
+  async function startRecording() {
+    setRecordingStatus('starting')
+    const next = new VoiceRecorder()
+    recorder.current = next
     try {
-      await newRecorder.start()
+      await next.start()
     } catch (e) {
       setVoiceError(failure('start recording', e))
       setRecordingStatus('error')
       return
     }
     setRecording(null)
-    setRecorder(newRecorder)
     setRecordingStatus('recording')
+  }
+
+  async function stopRecording(current: VoiceRecorder) {
+    setRecordingStatus('uploading')
+    let audio: Blob
+    try {
+      audio = await current.stop()
+    } catch (e) {
+      setVoiceError(failure('stop recording', e))
+      setRecordingStatus('error')
+      return
+    }
+    setRecording(audio)
+    await upload(audio)
   }
 
   return (
@@ -148,7 +162,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
       <form onSubmit={handleSubmit} aria-label="Log a session">
         <label>
           Date
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <DateInput value={date} onChange={setDate} />
         </label>
 
         <label>
@@ -164,25 +178,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
 
         <AlsoDidPicker primary={sessionType} value={extraTypes} onChange={setExtraTypes} />
 
-        <label>
-          Duration (min)
-          <input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} />
-        </label>
-
-        <label>
-          Effort (1-10)
-          <input type="number" min={1} max={10} value={effort} onChange={(e) => setEffort(e.target.value)} />
-        </label>
-
-        <label>
-          Pain (0-10)
-          <input type="number" min={0} max={10} value={pain} onChange={(e) => setPain(e.target.value)} />
-        </label>
-
-        <label>
-          Notes
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </label>
+        <SessionDetails value={details} onChange={setDetails} />
 
         <button type="submit" disabled={saveStatus === 'saving'}>
           Log session
@@ -202,7 +198,17 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
               placeholder="e.g. 40 min ARC on the footboard, then prehab. Wrist felt fine."
             />
           </label>
-          <button type="submit" disabled={!note.trim() || noteStatus === 'working'}>
+          {noteExcess > 0 && (
+            <p role="alert">
+              That's {noteExcess.toLocaleString('en-US')} characters over the{' '}
+              {MAX_NOTE_LENGTH.toLocaleString('en-US')} limit. Nothing is cut off, so split it into two
+              notes.
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={!note.trim() || noteExcess > 0 || noteStatus === 'working'}
+          >
             Turn into a draft
           </button>
         </form>
@@ -210,9 +216,22 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
         {noteStatus === 'drafted' && <p>Draft ready — check it in Review.</p>}
         {noteStatus === 'error' && <p role="alert">{noteError}</p>}
 
-        <button type="button" onClick={handleRecordToggle}>
-          {recordingStatus === 'recording' ? 'Stop recording' : 'Record a voice note'}
-        </button>
+        {isRecording ? (
+          <button
+            type="button"
+            onClick={() => recorder.current && stopRecording(recorder.current)}
+          >
+            Stop recording
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={recordingStatus === 'starting' || recordingStatus === 'uploading'}
+            onClick={startRecording}
+          >
+            Record a voice note
+          </button>
+        )}
         {recordingStatus === 'uploading' && <p>Uploading…</p>}
         {recordingStatus === 'uploaded' && (
           <p>Uploaded — it'll appear in Review once it's transcribed.</p>

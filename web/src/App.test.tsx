@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { API_BASE_URL, setTokenSource } from './lib/api'
 import type { AuthConfig } from './lib/auth'
+import { installMediaMocks, reopenApp } from './test/media-mocks'
+import { sampleWeek } from './test/msw-handlers'
 import { server } from './test/msw-server'
 
 const config: AuthConfig = {
@@ -21,10 +23,10 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
-function signIn() {
+function signIn(hours = 1) {
   localStorage.setItem(
     'climbing.auth.tokens',
-    JSON.stringify({ accessToken: 'tok', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 }),
+    JSON.stringify({ accessToken: 'tok', refreshToken: 'r', expiresAt: Date.now() + hours * 3_600_000 }),
   )
 }
 
@@ -249,5 +251,56 @@ describe('App', () => {
     await vi.waitFor(() => expect(sent.map((e) => e.message)).toEqual(['Pool is down']))
     expect(sent[0].where).toMatch(/^finish signing in/)
     vi.restoreAllMocks()
+  })
+
+  it('keeps recording, and what was typed, while another tab is open', async () => {
+    const microphoneOff = installMediaMocks()
+    signIn()
+    render(<App config={config} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Log' }))
+    await userEvent.type(await screen.findByLabelText(/^note$/i), 'half a note')
+    await userEvent.click(screen.getByRole('button', { name: /record a voice note/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Week' }))
+    expect(screen.queryByRole('heading', { name: /log a session/i })).toBeNull() // hidden
+    expect(microphoneOff).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log (recording)' }))
+    expect(screen.getByLabelText(/^note$/i)).toHaveValue('half a note')
+    await userEvent.click(screen.getByRole('button', { name: 'Stop recording' }))
+    expect(await screen.findByText(/^Uploaded/)).toBeInTheDocument()
+    expect(microphoneOff).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('turns the microphone off when the app goes away', async () => {
+    const microphoneOff = installMediaMocks()
+    signIn()
+    const { unmount } = render(<App config={config} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Log' }))
+    await userEvent.click(await screen.findByRole('button', { name: /record a voice note/i }))
+    await screen.findByRole('button', { name: 'Stop recording' })
+    unmount()
+    expect(microphoneOff).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('loads the new week when reopened on a later day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2027, 0, 6, 12))
+    const asked: (string | null)[] = []
+    server.use(
+      http.get(`${API_BASE_URL}/plan/week`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('today'))
+        return HttpResponse.json(sampleWeek)
+      }),
+    )
+    signIn(72)
+    render(<App config={config} />)
+    await vi.waitFor(() => expect(asked).toEqual(['2027-01-06']))
+    reopenApp()
+    vi.setSystemTime(new Date(2027, 0, 8, 9))
+    reopenApp()
+    await vi.waitFor(() => expect(asked).toEqual(['2027-01-06', '2027-01-08']))
+    vi.useRealTimers()
   })
 })

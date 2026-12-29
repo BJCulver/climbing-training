@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installMediaMocks, MockMediaRecorder } from '../test/media-mocks'
 import { VoiceRecorder } from './recorder'
 
+let microphoneOff: ReturnType<typeof installMediaMocks>
+
 beforeEach(() => {
-  installMediaMocks()
+  microphoneOff = installMediaMocks()
 })
 
 describe('VoiceRecorder', () => {
@@ -23,11 +25,13 @@ describe('VoiceRecorder', () => {
   it('stop() returns a blob of the captured audio and releases the mic', async () => {
     const recorder = new VoiceRecorder()
     await recorder.start()
+    expect(microphoneOff).not.toHaveBeenCalled()
 
     const blob = await recorder.stop()
 
     expect(blob).toBeInstanceOf(Blob)
     expect(blob.size).toBeGreaterThan(0)
+    expect(microphoneOff).toHaveBeenCalled()
     expect(recorder.isRecording).toBe(false)
   })
 
@@ -82,5 +86,22 @@ describe('VoiceRecorder', () => {
     await recorder.start()
     MockMediaRecorder.instances[0].ondataavailable = null
     await expect(recorder.stop()).rejects.toThrow(/nothing was recorded/i)
+  })
+
+  it('cancel() turns the microphone off', async () => {
+    const recorder = new VoiceRecorder()
+    await recorder.start()
+    recorder.cancel()
+    expect(recorder.isRecording).toBe(false)
+    expect(microphoneOff).toHaveBeenCalled()
+  })
+
+  it('does not start recording if cancelled while the browser asks for permission', async () => {
+    const recorder = new VoiceRecorder()
+    const starting = recorder.start()
+    recorder.cancel()
+    await starting
+    expect(MockMediaRecorder.instances).toHaveLength(0)
+    expect(microphoneOff).toHaveBeenCalled()
   })
 })

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DateInput } from '../components/DateInput'
 import {
   listCheckpoints,
   listResults,
@@ -8,6 +9,7 @@ import {
 } from '../lib/api'
 import { BENCHMARK_TESTS, localDate } from '../lib/constants'
 import { failure } from '../lib/report'
+import { useLogDate } from '../lib/today'
 
 export function TestsPage() {
   const [checkpoints, setCheckpoints] = useState<TestCheckpoint[]>([])
@@ -15,7 +17,8 @@ export function TestsPage() {
   const [checkpointId, setCheckpointId] = useState('')
   const [testName, setTestName] = useState(BENCHMARK_TESTS[0].name)
   const [value, setValue] = useState('')
-  const [date, setDate] = useState(localDate)
+  const { date, setDate } = useLogDate()
+  const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -37,6 +40,7 @@ export function TestsPage() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
+    setSaving(true)
     try {
       const saved = await recordResult({
         checkpoint_id: checkpointId,
@@ -50,6 +54,8 @@ export function TestsPage() {
       setError(null)
     } catch (e) {
       setError(`Not saved. ${failure('save test result', e)}`)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -84,9 +90,9 @@ export function TestsPage() {
         </label>
         <label>
           Test date
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <DateInput value={date} onChange={setDate} />
         </label>
-        <button type="submit" disabled={!checkpointId}>
+        <button type="submit" disabled={!checkpointId || saving}>
           Save result
         </button>
       </form>

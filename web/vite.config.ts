@@ -16,13 +16,13 @@ export default defineConfig(({ mode }) => ({
         name: 'Climbing Training',
         short_name: 'Climbing',
         description: 'Self-coached climbing training log and plan',
-        theme_color: '#1a1a1a',
+        theme_color: '#1f7a5c',
+        background_color: '#ffffff',
         icons: [
-          {
-            src: 'icons.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-          },
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          // Android crops this one to its own shape, so the art keeps clear of the edges.
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

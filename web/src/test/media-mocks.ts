@@ -31,7 +31,14 @@ export class MockMediaRecorder {
   }
 }
 
+/** The app was put away and reopened, as phones do. */
+export function reopenApp() {
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+/** Returns a spy that's called when the microphone is turned off. */
 export function installMediaMocks() {
+  const microphoneOff = vi.fn()
   MockMediaRecorder.instances = []
 
   vi.stubGlobal('MediaRecorder', MockMediaRecorder)
@@ -39,8 +46,9 @@ export function installMediaMocks() {
     ...globalThis.navigator,
     mediaDevices: {
       getUserMedia: vi.fn().mockResolvedValue({
-        getTracks: () => [{ stop: vi.fn() }],
+        getTracks: () => [{ stop: microphoneOff }],
       } as unknown as MediaStream),
     },
   })
+  return microphoneOff
 }

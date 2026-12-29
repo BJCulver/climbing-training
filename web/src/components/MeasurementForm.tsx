@@ -1,21 +1,24 @@
 import { useState } from 'react'
 import { createWorkoutEntry } from '../lib/api'
-import { EXERCISE_PRESETS, localDate } from '../lib/constants'
+import { EXERCISE_PRESETS } from '../lib/constants'
 import { failure } from '../lib/report'
+import { useLogDate } from '../lib/today'
+import { DateInput } from './DateInput'
 
 /** Log one measurement (hangboard load, lift, bodyweight...) — what the charts are built from. */
 export function MeasurementForm() {
   const [exercise, setExercise] = useState(EXERCISE_PRESETS[0].exercise)
   const [values, setValues] = useState<Record<string, string>>({})
   const [rpe, setRpe] = useState('')
-  const [date, setDate] = useState(localDate)
+  const { date, setDate } = useLogDate()
   const [error, setError] = useState('')
-  const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
   const preset = EXERCISE_PRESETS.find((p) => p.exercise === exercise)!
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
+    setStatus('saving')
     const metrics: Record<string, number | string> = {}
     for (const field of preset.fields) {
       const raw = values[field.key]?.trim()
@@ -52,7 +55,7 @@ export function MeasurementForm() {
       </label>
       <label>
         Measurement date
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        <DateInput value={date} onChange={setDate} />
       </label>
       {preset.fields.map((field) => (
         <label key={field.key}>
@@ -69,7 +72,9 @@ export function MeasurementForm() {
         RPE (1-10)
         <input type="number" min={1} max={10} value={rpe} onChange={(e) => setRpe(e.target.value)} />
       </label>
-      <button type="submit">Save measurement</button>
+      <button type="submit" disabled={status === 'saving'}>
+        Save measurement
+      </button>
       {status === 'saved' && <p>Saved.</p>}
       {status === 'error' && <p role="alert">{error}</p>}
     </form>

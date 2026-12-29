@@ -61,6 +61,8 @@ src/
     report.ts     what to tell the person, and sending bugs to CloudWatch
     auth.ts       Cognito sign-in and token renewal
     recorder.ts   voice-note recording
+    today.ts      today's date, and refreshing when the app is reopened
+    details.ts    a session's number fields, to and from form text
     sessionTypes.ts  the user's session types: context, names, short codes
     calendar.ts, planGrid.ts  data shaping for History and Plan
   pages/

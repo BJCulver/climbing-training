@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API_BASE_URL } from '../lib/api'
-import { installMediaMocks } from '../test/media-mocks'
+import { MockMediaRecorder, installMediaMocks, reopenApp } from '../test/media-mocks'
 import { sampleSession } from '../test/msw-handlers'
 import { server } from '../test/msw-server'
 import { LogPage } from './LogPage'
@@ -11,6 +11,7 @@ import { LogPage } from './LogPage'
 beforeEach(() => {
   installMediaMocks()
 })
+afterEach(() => vi.useRealTimers())
 
 describe('LogPage', () => {
   it('lists existing sessions on load', async () => {
@@ -202,5 +203,93 @@ describe('LogPage', () => {
     server.use(http.post(`${API_BASE_URL}/sessions`, () => HttpResponse.json({}, { status: 500 })))
     await user.click(screen.getByRole('button', { name: /log session/i }))
     expect(await screen.findByText(/server had a problem/i)).not.toHaveTextContent(/connection/i)
+  })
+
+  it("can't start a second recording while the first is uploading", async () => {
+    let finishUpload = () => {}
+    server.use(
+      http.post(`${API_BASE_URL}/uploads/presign`, async () => {
+        await new Promise<void>((resolve) => (finishUpload = resolve))
+        return HttpResponse.json({}, { status: 500 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await user.click(screen.getByRole('button', { name: /record a voice note/i }))
+    await user.click(await screen.findByRole('button', { name: /stop recording/i }))
+    expect(await screen.findByText('Uploading…')).toBeInTheDocument()
+
+    const record = screen.getByRole('button', { name: /record a voice note/i })
+    expect(record).toBeDisabled()
+    await user.click(record)
+    expect(MockMediaRecorder.instances).toHaveLength(1)
+
+    await vi.waitFor(() => finishUpload())
+    expect(await screen.findByRole('button', { name: 'Upload it again' })).toBeInTheDocument()
+  })
+
+  it('never cuts a long note short', async () => {
+    const user = userEvent.setup()
+    render(<LogPage />)
+    const box = screen.getByLabelText(/^note$/i)
+    const send = screen.getByRole('button', { name: /turn into a draft/i })
+    await user.click(box)
+    await user.paste('a'.repeat(20_000))
+    expect(send).toBeEnabled()
+    await user.paste('bcd')
+    expect(box).toHaveValue('a'.repeat(20_000) + 'bcd')
+    expect(screen.getByRole('alert')).toHaveTextContent('3 characters over the 20,000 limit')
+    expect(send).toBeDisabled()
+  })
+
+  it('moves on to the new day when the app is reopened, even from an older picked date', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2027, 0, 6, 12))
+    const user = userEvent.setup()
+    render(<LogPage />)
+    const date = screen.getByLabelText(/^date$/i)
+    expect(date).toHaveValue('2027-01-06')
+    await user.clear(date)
+    await user.type(date, '2027-01-04')
+    reopenApp()
+    expect(date).toHaveValue('2027-01-04') // same day: keep what was picked
+
+    vi.setSystemTime(new Date(2027, 0, 8, 9))
+    reopenApp()
+    await waitFor(() => expect(date).toHaveValue('2027-01-08'))
+    expect(screen.getByLabelText(/measurement date/i)).toHaveValue('2027-01-08')
+  })
+
+  it('dates a note today if the date was cleared', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2027, 0, 6, 12))
+    let sent: unknown
+    server.use(
+      http.post(`${API_BASE_URL}/sessions/from-note`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json(sampleSession, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await user.clear(screen.getByLabelText(/^date$/i))
+    await user.type(screen.getByLabelText(/^note$/i), 'easy day')
+    await user.click(screen.getByRole('button', { name: /turn into a draft/i }))
+    await waitFor(() => expect(sent).toEqual({ date: '2027-01-06', text: 'easy day' }))
+  })
+
+  it('saves a measurement once when double-tapped', async () => {
+    let saves = 0
+    server.use(
+      http.post(`${API_BASE_URL}/workout-entries`, () => {
+        saves++
+        return HttpResponse.json({}, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await user.dblClick(screen.getByRole('button', { name: 'Save measurement' }))
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(saves).toBe(1)
   })
 })

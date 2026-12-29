@@ -90,4 +90,68 @@ describe('HistoryPage', () => {
     render(<HistoryPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load sessions")
   })
+
+  const openEditor = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Limit boulder/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit session' }))
+    return screen.getByRole('form', { name: 'Edit session' })
+  }
+
+  it('corrects a logged session, and shows it on its new day', async () => {
+    let sent: Record<string, unknown> = {}
+    serve(sessions)
+    server.use(
+      http.put(`${API_BASE_URL}/sessions/a`, async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>
+        serve([{ ...sessions[0], ...sent }, ...sessions.slice(1)])
+        return HttpResponse.json(sessions[0])
+      }),
+    )
+    render(<HistoryPage />)
+    const form = await openEditor()
+    const date = within(form).getByLabelText('Date')
+    await userEvent.clear(date)
+    await userEvent.type(date, '2027-01-04')
+    await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }))
+
+    const jan4 = screen.getByRole('gridcell', { name: 'Jan 4' })
+    expect(await within(jan4).findByRole('button', { name: /Limit boulder/ })).toBeInTheDocument()
+    expect(sent).toMatchObject({ date: '2027-01-04', extra_types: ['fingerboard'], effort: 8 })
+    expect(screen.queryByRole('form', { name: 'Edit session' })).toBeNull()
+  })
+
+  it('deletes a session, but only after asking', async () => {
+    let deletes = 0
+    serve(sessions)
+    server.use(
+      http.delete(`${API_BASE_URL}/sessions/a`, () => {
+        deletes++
+        serve(sessions.slice(1))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    render(<HistoryPage />)
+    await openEditor()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete session' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(deletes).toBe(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete session' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete for good' }))
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: /Limit boulder/ })).toBeNull())
+    expect(deletes).toBe(1)
+  })
+
+  it('says why a correction was refused, and keeps it', async () => {
+    const detail = 'This session changed or was deleted. Reload to see it.'
+    serve(sessions)
+    server.use(http.put(`${API_BASE_URL}/sessions/a`, () => HttpResponse.json({ detail }, { status: 409 })))
+    render(<HistoryPage />)
+    const form = await openEditor()
+    await userEvent.type(within(form).getByLabelText('Notes'), 'typed')
+    await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent(`Not saved. ${detail}`)
+    expect(within(form).getByLabelText('Notes')).toHaveValue('typed')
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('form', { name: 'Edit session' })).toBeNull()
+  })
 })

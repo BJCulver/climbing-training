@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
-import { API_BASE_URL, type SessionConfirm } from '../lib/api'
+import { describe, expect, it, vi } from 'vitest'
+import { API_BASE_URL, type Session, type SessionConfirm } from '../lib/api'
+import { reopenApp } from '../test/media-mocks'
 import { sampleDraft } from '../test/msw-handlers'
 import { server } from '../test/msw-server'
 import { metricsToText, textToMetrics } from '../lib/metricsText'
@@ -83,15 +84,81 @@ describe('ReviewPage', () => {
     expect(deleted).toBe('draft-1')
   })
 
-  it('a still-transcribing draft can only be discarded', async () => {
+  const serveDrafts = (...drafts: Partial<Session>[]) =>
     server.use(
       http.get(`${API_BASE_URL}/sessions`, () =>
-        HttpResponse.json([{ ...sampleDraft, ai_status: 'transcribing', raw_input_text: null }]),
+        HttpResponse.json(drafts.map((d) => ({ ...sampleDraft, ...d }))),
       ),
     )
+  const TRANSCRIBING = { ai_status: 'transcribing', raw_input_text: null, effort: null } as const
+
+  it('shows a transcribed draft by itself once it is ready', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    serveDrafts(TRANSCRIBING)
     render(<ReviewPage />)
     expect(await screen.findByText(/still transcribing/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+
+    serveDrafts({})
+    vi.advanceTimersByTime(10_000)
+    expect(await screen.findByLabelText(/effort/i)).toHaveValue(8)
+    expect(screen.queryByText(/still transcribing/i)).toBeNull()
+    vi.useRealTimers()
+  })
+
+  it('lets a stuck draft be filled in by hand, and keeps what was typed', async () => {
+    serveDrafts(TRANSCRIBING)
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await user.click(await screen.findByRole('button', { name: 'Fill it in myself' }))
+    await user.type(screen.getByLabelText(/effort/i), '5')
+
+    serveDrafts({}) // the transcript turns up after all
+    reopenApp()
+    await waitFor(() => expect(screen.queryByText(/still transcribing/i)).toBeNull())
+    expect(screen.getByLabelText(/effort/i)).toHaveValue(5)
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
+  it('keeps an edit when a background update fails', async () => {
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await user.type(await screen.findByLabelText(/^notes$/i), 'typed')
+    let asked = false
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, () => {
+        asked = true
+        return HttpResponse.json({}, { status: 500 })
+      }),
+    )
+    reopenApp()
+    await waitFor(() => expect(asked).toBe(true))
+    expect(screen.getByLabelText(/^notes$/i)).toHaveValue('typed')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('confirms once when double-tapped, and not with an impossible effort', async () => {
+    let confirms = 0
+    server.use(
+      http.post(`${API_BASE_URL}/sessions/:id/confirm`, () => {
+        confirms++
+        return HttpResponse.json({}, { status: 500 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await screen.findByDisplayValue('limit boulder')
+    const effort = screen.getByLabelText(/effort/i)
+    await user.clear(effort)
+    await user.type(effort, '11')
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(confirms).toBe(0)
+
+    await user.clear(effort)
+    await user.type(effort, '10')
+    await user.dblClick(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    expect(confirms).toBe(1)
   })
 
   it('explains a failed extraction', async () => {

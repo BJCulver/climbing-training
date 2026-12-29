@@ -124,6 +124,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+/** The API's reason: a sentence, or for invalid input (422) a list of fields and problems. */
+function explanation(detail: unknown): string | null {
+  if (typeof detail === 'string') return detail
+  const first = (Array.isArray(detail) ? detail[0] : null) as { loc?: unknown[]; msg?: string } | null
+  const field = first?.loc?.findLast((part) => typeof part === 'string' && part !== 'body')
+  if (typeof field !== 'string' || !first?.msg) return null
+  return `Check ${field.replaceAll('_', ' ')}: ${first.msg.replace(/^Value error, /, '')}.`
+}
+
 async function send(path: string, init?: RequestInit): Promise<Response> {
   const token = await getToken()
   const response = await reach(`${API_BASE_URL}${path}`, {
@@ -142,13 +151,14 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
     )
   }
   if (!response.ok) {
-    // Validation errors (422) send a list of problems instead of a sentence, and
     // API Gateway's own errors may not be JSON.
     const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
     throw new ApiError(
       `${init?.method ?? 'GET'} ${path} failed: ${response.status}`,
       response.status,
-      typeof body?.detail === 'string' ? body.detail : null,
+      response.status === 429
+        ? 'Too many requests just now. Wait a few seconds and try again.'
+        : explanation(body?.detail),
     )
   }
   return response
@@ -227,6 +237,12 @@ export const confirmDraft = (sessionId: string, body: SessionConfirm) =>
 export async function deleteSession(sessionId: string): Promise<void> {
   await send(`/sessions/${sessionId}`, { method: 'DELETE' })
 }
+
+export const updateSession = (sessionId: string, body: SessionCreate) =>
+  request<Session>(`/sessions/${sessionId}`, { method: 'PUT', body: JSON.stringify(body) })
+
+/** The API refuses longer ones (MAX_NOTE_LENGTH in api/app/schemas.py). */
+export const MAX_NOTE_LENGTH = 20_000
 
 export const createFromNote = (date: string, text: string) =>
   request<Session>('/sessions/from-note', post({ date, text }))
