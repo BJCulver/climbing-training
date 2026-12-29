@@ -58,7 +58,8 @@ Dashed arrows with open heads are events; the others are requests and their repl
 - Events can arrive twice, and Lambda retries failures. The session's id comes from the upload's name, so a repeat finds the same draft and job. Results are saved only if the draft is still "transcribing", in one transaction with its measurements, so a repeat can't undo what the user confirmed.
 - The transcription job is named after the session, so the second Lambda knows which draft to fill in.
 - Claude's answer must match a fixed schema and use only the user's own session types. If it doesn't, or Claude can't be reached, the draft becomes `extraction_failed`: the text is kept and the user fills in the rest.
-- Drafts don't count toward the plan until confirmed on the Review page.
+- Drafts don't count toward the plan until confirmed on the Review page. A logged session can be corrected or deleted from History.
+- The Log screen stays loaded behind the other tabs, so switching tabs doesn't stop a recording or lose what's typed.
 
 ## Calling Claude
 

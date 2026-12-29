@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { SessionEditor } from '../components/SessionEditor'
 import { listSessions, type Session, type SessionTypeDef } from '../lib/api'
 import {
   LEVELS,
@@ -24,20 +25,29 @@ export function HistoryPage() {
   const [sessions, setSessions] = useState<Session[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [metric, setMetric] = useState<ColorMetric>('pain')
-  const [selected, setSelected] = useState<Session | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
   const { types } = useSessionTypes()
   const today = localDate()
 
-  useEffect(() => {
+  const load = useCallback(() => {
     listSessions()
       .then(setSessions)
       .catch((e) => setError(failure('load history', e)))
   }, [])
+  useEffect(load, [load])
+
+  function select(id: string | null) {
+    setSelectedId(id)
+    setEditing(false)
+  }
 
   const weeks = useMemo(() => buildCalendar(sessions ?? [], today), [sessions, today])
 
   if (error) return <main><p role="alert">Couldn't load sessions. {error}</p></main>
   if (!sessions) return <main><p>Loading…</p></main>
+
+  const selected = sessions.find((s) => s.session_id === selectedId)
 
   // Hidden types stay in the legend while the calendar still shows them.
   const usedTypes = sessions.flatMap((s) => [s.session_type ?? null, ...s.extra_types])
@@ -97,11 +107,9 @@ export function HistoryPage() {
                         type="button"
                         className="cal-seg"
                         data-level={level ?? 'none'}
-                        aria-pressed={selected?.session_id === s.session_id}
+                        aria-pressed={selectedId === s.session_id}
                         aria-label={`${formatDay(s.date)}: ${describe(types, s)}`}
-                        onClick={() =>
-                          setSelected(selected?.session_id === s.session_id ? null : s)
-                        }
+                        onClick={() => select(selectedId === s.session_id ? null : s.session_id)}
                       >
                         {sessionAbbr(types, s)}
                       </button>
@@ -118,6 +126,22 @@ export function HistoryPage() {
             <strong>{formatDay(selected.date)}</strong> — {describe(types, selected)}
             {selected.notes && <span className="hint"> · {selected.notes}</span>}
           </p>
+        )}
+        {selected && !editing && (
+          <button type="button" onClick={() => setEditing(true)}>
+            Edit session
+          </button>
+        )}
+        {selected && editing && (
+          <SessionEditor
+            key={selected.session_id}
+            session={selected}
+            onChanged={() => {
+              setEditing(false)
+              load()
+            }}
+            onCancel={() => setEditing(false)}
+          />
         )}
       </section>
 

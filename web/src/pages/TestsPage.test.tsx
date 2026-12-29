@@ -51,4 +51,21 @@ describe('TestsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your tests. The server had a problem.")
     expect(screen.queryByText('No results yet.')).toBeNull()
   })
+
+  it('saves a result once when double-tapped', async () => {
+    let saves = 0
+    server.use(
+      http.post(`${API_BASE_URL}/benchmarks/results`, () => {
+        saves++
+        return HttpResponse.json({}, { status: 500 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(<TestsPage />)
+    await waitFor(() => expect(screen.getByLabelText('Checkpoint')).toHaveValue('cp2'))
+    await user.type(screen.getByLabelText(/^result \(/i), '1')
+    await user.dblClick(screen.getByRole('button', { name: 'Save result' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(saves).toBe(1)
+  })
 })

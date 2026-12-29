@@ -32,9 +32,11 @@ export class VoiceRecorder {
   private mediaRecorder: MediaRecorder | null = null
   private chunks: BlobPart[] = []
   private stream: MediaStream | null = null
+  private cancelled = false
 
   async start(): Promise<void> {
     this.stream = await openMicrophone()
+    if (this.cancelled) return this.releaseMicrophone() // while the browser was asking permission
     this.chunks = []
     try {
       this.mediaRecorder = new MediaRecorder(this.stream)
@@ -66,6 +68,16 @@ export class VoiceRecorder {
       }
       this.mediaRecorder.stop()
     })
+  }
+
+  /** Throws the recording away and turns the microphone off. */
+  cancel(): void {
+    this.cancelled = true
+    if (this.mediaRecorder?.state === 'recording') {
+      this.mediaRecorder.onstop = null
+      this.mediaRecorder.stop()
+    }
+    this.releaseMicrophone()
   }
 
   private releaseMicrophone(): void {
