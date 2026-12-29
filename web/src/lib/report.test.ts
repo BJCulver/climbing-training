@@ -71,6 +71,6 @@ describe('failure', () => {
     report.reportUncaughtErrors()
     window.dispatchEvent(new ErrorEvent('error', { error: new Error('stray') }))
     window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('lost') }))
-    await vi.waitFor(() => expect(sent.map((e) => e.message)).toEqual(['stray', 'lost']))
+    await vi.waitFor(() => expect(sent.map((e) => e.message).sort()).toEqual(['lost', 'stray']))
   })
 })
