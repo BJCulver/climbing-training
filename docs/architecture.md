@@ -91,7 +91,7 @@ Three sources feed the alarms because none sees everything: the backend turns a 
 - **API and background functions** write to their own logs. A failure that's caught, such as Claude being down, still logs a phrase an alarm counts.
 - **Web app:** `web/src/lib/report.ts` sends bugs to `POST /client-errors`, which writes them to the API's log. That covers errors nothing caught and screens that couldn't be drawn. It leaves out being offline, refusals the API explained, and server errors, which have their own alarm.
 
-Reports need a sign-in, so errors before that only reach the browser's console ([0012](decisions/0012-own-error-endpoint-over-cloudwatch-rum.md)). Guests can send them, so API Gateway limits them to about one a second.
+Reports need a sign-in, so an error before that is saved in the browser and sent after the next one. A complete sign-in outage would still go unnoticed ([0012](decisions/0012-own-error-endpoint-over-cloudwatch-rum.md)). Guests can send them, so API Gateway limits them to about one a second.
 
 ## Limits on cost
 

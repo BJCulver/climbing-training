@@ -12,7 +12,7 @@
  * it relies on the app not having an XSS hole.
  */
 
-import { reach, UserFacingError } from './errors'
+import { reach, SignInRefusedError, UserFacingError } from './errors'
 
 export interface AuthConfig {
   domain: string // e.g. https://climbing-app-dev-bjculver.auth.us-east-1.amazoncognito.com
@@ -138,7 +138,7 @@ async function exchangeCallback(config: AuthConfig, callbackUrl: string): Promis
   const url = new URL(callbackUrl)
   const cognitoError = url.searchParams.get('error')
   if (cognitoError) {
-    throw new UserFacingError(url.searchParams.get('error_description') ?? cognitoError)
+    throw new SignInRefusedError(url.searchParams.get('error_description') ?? cognitoError)
   }
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state')

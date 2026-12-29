@@ -8,7 +8,7 @@ import {
   logout,
   type AuthConfig,
 } from './lib/auth'
-import { describe, failure, reportError } from './lib/report'
+import { describe, failure, reportError, sendSavedReports } from './lib/report'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { SessionTypesProvider } from './components/SessionTypesProvider'
 import { LogPage } from './pages/LogPage'
@@ -122,6 +122,7 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
       .catch((e) => reportError('count drafts', e)) // only a badge; Review shows its own error
   }
   useEffect(refreshDraftCount, [])
+  useEffect(sendSavedReports, [])
   useEffect(() => {
     // Only a heads-up: the API is what refuses changes.
     getMe()

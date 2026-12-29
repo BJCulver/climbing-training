@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { API_BASE_URL } from './lib/api'
+import { API_BASE_URL, setTokenSource } from './lib/api'
 import type { AuthConfig } from './lib/auth'
 import { server } from './test/msw-server'
 
@@ -220,10 +220,34 @@ describe('App', () => {
     render(<App config={config} />)
     await userEvent.click(await screen.findByRole('button', { name: 'History' }))
     expect(await screen.findByText(/this screen couldn't be shown/i)).toBeInTheDocument()
-    await vi.waitFor(() => expect(sent.map((e) => e.where)).toContain('drawing history'))
+    await vi.waitFor(() => expect(sent.map((e) => e.where)).toContainEqual(expect.stringMatching(/^drawing history/)))
 
     await userEvent.click(screen.getByRole('button', { name: 'Week' }))
     expect(await screen.findByRole('heading', { name: /aerobic base/i })).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
+
+  it('reports a failed sign-in once a later one works', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const sent: { where: string; message: string }[] = []
+    server.use(
+      http.post(`${API_BASE_URL}/client-errors`, async ({ request }) => {
+        if (!request.headers.get('Authorization')) return HttpResponse.json({}, { status: 401 })
+        sent.push((await request.json()) as (typeof sent)[number])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    setTokenSource(null)
+    window.history.replaceState(null, '', '/callback?error=server_error&error_description=Pool+is+down')
+    const { unmount } = render(<App config={config} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Pool is down')
+    await vi.waitFor(() => expect(localStorage.getItem('climbing.unsent-errors')).toContain('Pool is down'))
+    unmount()
+
+    signIn()
+    render(<App config={config} />)
+    await vi.waitFor(() => expect(sent.map((e) => e.message)).toEqual(['Pool is down']))
+    expect(sent[0].where).toMatch(/^finish signing in/)
     vi.restoreAllMocks()
   })
 })
