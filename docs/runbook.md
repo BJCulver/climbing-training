@@ -128,7 +128,7 @@ To test it: `aws cloudwatch set-alarm-state --region us-east-1 --alarm-name clim
 
 Every six hours, CloudWatch Synthetics opens the live site in a real browser, signs in as the guest, reads the history, and checks that saving a session is refused (`infra/modules/guest-check`). It notices what the other alarms can't: nobody being able to get in.
 
-- **When it fails:** CloudWatch > Synthetics canaries > `climbing-dev-guest` shows which step, with a screenshot. `npm run check:live` in `web/` runs the same steps from a computer.
+- **When it fails:** CloudWatch > Synthetics canaries > `climbing-dev-guest` shows which step, the error and a screenshot (kept 30 days). `npm run check:live` in `web/` runs the same steps from a computer.
 - **When the sign-in page, the guest password, or the History and Log screens change:** run `npm run check:live` after deploying, and update `canary/check.mjs` if it needs it. Changes to the check are applied from a computer, not by the `deploy` workflow.
 - **AWS retires old runtimes.** When it emails about `runtime_version`, move to the newest one listed by `aws synthetics describe-runtime-versions`.
 

@@ -100,7 +100,6 @@ locals {
         "arn:aws:sns:${local.regional}:${local.name}-*",
         "arn:aws:cloudwatch:${local.regional}:alarm:${local.name}-*",
         "arn:aws:logs:${local.regional}:log-group:/aws/lambda/${local.name}-*",
-        "arn:aws:logs:${local.regional}:log-group:/aws/lambda/cwsyn-${local.name}-*",
         "arn:aws:synthetics:${local.regional}:canary:${local.name}-*",
       ]
     },

@@ -19,12 +19,7 @@ variable "every_hours" {
   default = 6
 
   validation {
-    condition     = var.every_hours >= 2 && var.every_hours <= 24
-    error_message = "Must be 2 to 24: AWS spells one hour differently, and an alarm can look back a day at most."
+    condition     = contains([1, 2, 3, 4, 6, 8, 12], var.every_hours)
+    error_message = "Must divide the day evenly, so runs stay the same distance apart."
   }
-}
-
-variable "log_retention_days" {
-  type    = number
-  default = 90
 }
