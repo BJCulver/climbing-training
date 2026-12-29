@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "e2e": "playwright test",
+    "check:live": "node e2e/check-live.mjs",
     "build:android": "tsc -b && vite build --mode capacitor && cap sync android"
   },
   "dependencies": {

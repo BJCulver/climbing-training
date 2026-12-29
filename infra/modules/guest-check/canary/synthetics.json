@@ -1,0 +1,19 @@
+{
+  "step": {
+    "screenshotOnStepStart": false,
+    "screenshotOnStepSuccess": false,
+    "screenshotOnStepFailure": true,
+    "stepSuccessMetric": false,
+    "stepDurationMetric": false,
+    "continueOnStepFailure": false
+  },
+  "report": {
+    "includeRequestHeaders": false,
+    "includeResponseHeaders": false,
+    "includeRequestBody": false,
+    "includeResponseBody": false,
+    "restrictedHeaders": ["Authorization"],
+    "restrictedUrlParameters": ["code", "state"]
+  },
+  "har": false
+}

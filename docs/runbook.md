@@ -107,6 +107,7 @@ Logs are kept for 90 days.
 - `api-failing`: the API answered with a server error.
 - `start-transcribe-failing`, `extract-failing`: a voice note's background step crashed or timed out.
 - `web-app-failing`: something broke in the web app, in someone's browser.
+- `guest-check-failing`: a scheduled visit as the guest failed, or stopped running (below).
 - `drafts-failing`: a note couldn't be turned into a draft. The note is saved, but Claude, Transcribe or the sign-in to Claude needs a look.
 
 Each email says which log to read. Several failures within a few minutes send one email.
@@ -122,6 +123,14 @@ To test it: `aws cloudwatch set-alarm-state --region us-east-1 --alarm-name clim
 
 - **Don't click the unsubscribe link** at the bottom of an alert email: one click turns the alerts off, with no warning here.
 - **To check who's signed up:** `aws sns list-subscriptions --region us-east-1`. A `SubscriptionArn` of `PendingConfirmation` means the link hasn't been clicked. The topic's own count can lag by a minute or so.
+
+## Guest check
+
+Every six hours, CloudWatch Synthetics opens the live site in a real browser, signs in as the guest, reads the history, and checks that saving a session is refused (`infra/modules/guest-check`). It notices what the other alarms can't: nobody being able to get in.
+
+- **When it fails:** CloudWatch > Synthetics canaries > `climbing-dev-guest` shows which step, with a screenshot. `npm run check:live` in `web/` runs the same steps from a computer.
+- **When the sign-in page, the guest password, or the History and Log screens change:** run `npm run check:live` after deploying, and update `canary/check.mjs` if it needs it. Changes to the check are applied from a computer, not by the `deploy` workflow.
+- **AWS retires old runtimes.** When it emails about `runtime_version`, move to the newest one listed by `aws synthetics describe-runtime-versions`.
 
 ## Restoring data
 

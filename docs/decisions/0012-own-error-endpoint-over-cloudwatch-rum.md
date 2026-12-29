@@ -17,4 +17,4 @@
 
 Cost didn't decide it: RUM would be close to free at this size.
 
-**Cost accepted:** If someone can never sign in, or never comes back, their error is never sent, so a complete sign-in outage would go unnoticed. Stack traces come from the minified build. Reconsider RUM, or a dedicated tool such as Sentry, if the app gets many users or page speed starts to matter.
+**Cost accepted:** If someone can never sign in, or never comes back, their error is never sent. A scheduled sign-in as the guest covers a complete outage (`infra/modules/guest-check`). Stack traces come from the minified build. Reconsider RUM, or a dedicated tool such as Sentry, if the app gets many users or page speed starts to matter.

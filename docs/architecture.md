@@ -83,15 +83,20 @@ flowchart LR
   logs -->|"counts bugs and failed drafts"| alarms
   functions -->|"counts crashes and timeouts"| alarms
   gateway -->|"counts server errors"| alarms
+  check["<b>Guest check</b><br/>Signs in every 6 hours"]
+  check -->|"visits"| app
+  check -->|"reports pass or fail"| alarms
   alarms -->|"notify"| email
 ```
 
-Three sources feed the alarms because none sees everything: the backend turns a crash into an error response, so Lambda doesn't count it, and a failure that's caught shows up only in the logs.
+Several sources feed the alarms because none sees everything: the backend turns a crash into an error response, so Lambda doesn't count it, and a failure that's caught shows up only in the logs.
 
 - **API and background functions** write to their own logs. A failure that's caught, such as Claude being down, still logs a phrase an alarm counts.
 - **Web app:** `web/src/lib/report.ts` sends bugs to `POST /client-errors`, which writes them to the API's log. That covers errors nothing caught and screens that couldn't be drawn. It leaves out being offline, refusals the API explained, and server errors, which have their own alarm.
 
-Reports need a sign-in, so an error before that is saved in the browser and sent after the next one. A complete sign-in outage would still go unnoticed ([0012](decisions/0012-own-error-endpoint-over-cloudwatch-rum.md)). Guests can send them, so API Gateway limits them to about one a second.
+Reports need a sign-in, so an error before that is saved in the browser and sent after the next one. Guests can send them, so API Gateway limits them to about one a second. [Decision 0012](decisions/0012-own-error-endpoint-over-cloudwatch-rum.md) says why this isn't CloudWatch's own browser monitoring.
+
+Someone who never gets in never reports it. So every six hours CloudWatch Synthetics signs in as the guest, and an alarm goes off if it can't ([runbook](runbook.md#guest-check)).
 
 ## Limits on cost
 
