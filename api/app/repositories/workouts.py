@@ -13,16 +13,27 @@ from ..domain import WorkoutEntry
 from ..dynamo import from_item, query_all, table, to_item
 
 
+def _key(entry: WorkoutEntry) -> dict:
+    return {"user_id": str(entry.user_id), "date_sk": f"{entry.date.isoformat()}#{entry.entry_id}"}
+
+
+def _item(entry: WorkoutEntry) -> dict:
+    date_sk = _key(entry)["date_sk"]
+    return to_item(entry, date_sk=date_sk, exercise_sk=f"{entry.exercise}#{date_sk}")
+
+
 def put(entry: WorkoutEntry) -> WorkoutEntry:
-    day = entry.date.isoformat()
-    table("workout_entries").put_item(
-        Item=to_item(
-            entry,
-            date_sk=f"{day}#{entry.entry_id}",
-            exercise_sk=f"{entry.exercise}#{day}#{entry.entry_id}",
-        )
-    )
+    table("workout_entries").put_item(Item=_item(entry))
     return entry
+
+
+def put_request(entry: WorkoutEntry) -> dict:
+    """The same write, for dynamo.write_together."""
+    return {"Put": {"TableName": table("workout_entries").name, "Item": _item(entry)}}
+
+
+def delete_request(entry: WorkoutEntry) -> dict:
+    return {"Delete": {"TableName": table("workout_entries").name, "Key": _key(entry)}}
 
 
 def list_for_user(user_id: uuid.UUID, exercise: str | None = None) -> list[WorkoutEntry]:
@@ -54,6 +65,4 @@ def list_for_session(user_id: uuid.UUID, session_id: uuid.UUID, day: date) -> li
 
 
 def delete(entry: WorkoutEntry) -> None:
-    table("workout_entries").delete_item(
-        Key={"user_id": str(entry.user_id), "date_sk": f"{entry.date.isoformat()}#{entry.entry_id}"}
-    )
+    table("workout_entries").delete_item(Key=_key(entry))

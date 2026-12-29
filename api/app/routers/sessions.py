@@ -5,16 +5,26 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from ..auth import current_user
 from ..config import Settings, get_settings
-from ..domain import AiStatus, Session, User, WorkoutEntry
+from ..domain import DRAFT_STATUSES, LOGGED_STATUSES, AiStatus, Session, User, WorkoutEntry
+from ..dynamo import ConflictError
 from ..repositories import schedule as schedule_repo
 from ..repositories import sessions as sessions_repo
 from ..repositories import workouts as workouts_repo
-from ..schemas import NoteCreate, SessionConfirm, SessionCreate, SessionRead, WorkoutEntryRead
+from ..schemas import (
+    NoteCreate,
+    SessionConfirm,
+    SessionCreate,
+    SessionRead,
+    SessionUpdate,
+    WorkoutEntryRead,
+)
 from ..services.extract import draft_from_text
 from ..services.transcribe import job_name_for_session
 from ..session_types import require_known, types_for
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+ALREADY_LOGGED = "This draft was already confirmed or discarded."
 
 
 def _week_start_for(user_id: uuid.UUID, day):
@@ -51,8 +61,11 @@ def create_from_note(
         user_id=user.user_id,
         date=body.date,
         schedule_week_start=_week_start_for(user.user_id, body.date),
+        raw_input_text=body.text,
         ai_status=AiStatus.transcribing,
     )
+    # Saved first, so the text survives even if this times out waiting for Claude.
+    sessions_repo.create(session)
     return draft_from_text(session, body.text, types_for(user))
 
 
@@ -79,28 +92,70 @@ def list_sessions(drafts: bool = False, user: User = Depends(current_user)) -> l
 def confirm_draft(
     session_id: uuid.UUID, body: SessionConfirm, user: User = Depends(current_user)
 ) -> Session:
-    """Accept a reviewed AI draft. The submitted entries replace the draft's entries."""
+    """
+    Accept a reviewed AI draft. The submitted entries replace the draft's entries.
+    One that's still transcribing can be filled in by hand too, so none can get stuck.
+    """
     session = _owned_session(session_id, user)
-    if session.ai_status not in {AiStatus.ready_for_review, AiStatus.extraction_failed}:
-        raise HTTPException(status_code=409, detail=f"Session is {session.ai_status.value}")
+    if not session.is_draft:
+        raise HTTPException(status_code=409, detail=ALREADY_LOGGED)
     # Before touching entries: a rejected confirm must leave the draft intact.
     require_known(user, [body.session_type, *body.extra_types])
 
-    for entry in workouts_repo.list_for_session(user.user_id, session.session_id, session.date):
-        workouts_repo.delete(entry)
-    for entry in body.workout_entries:
-        workouts_repo.put(
-            WorkoutEntry(
-                user_id=user.user_id,
-                session_id=session.session_id,
-                date=session.date,
-                **entry.model_dump(),
-            )
-        )
-
     fields = body.model_dump(exclude={"workout_entries"})
     confirmed = session.model_copy(update={**fields, "ai_status": AiStatus.confirmed})
-    return sessions_repo.put(confirmed)
+    entries = [
+        WorkoutEntry(
+            user_id=user.user_id,
+            session_id=session.session_id,
+            date=session.date,
+            **entry.model_dump(),
+        )
+        for entry in body.workout_entries
+    ]
+    try:
+        return sessions_repo.replace(
+            confirmed,
+            if_status=DRAFT_STATUSES,
+            remove=workouts_repo.list_for_session(user.user_id, session.session_id, session.date),
+            add=entries,
+        )
+    except ConflictError:
+        raise HTTPException(status_code=409, detail=ALREADY_LOGGED) from None
+
+
+@router.put("/{session_id}", response_model=SessionRead)
+def update_session(
+    session_id: uuid.UUID, body: SessionUpdate, user: User = Depends(current_user)
+) -> Session:
+    """Correct a logged session. Its measurements move with it if the date changes."""
+    session = _owned_session(session_id, user)
+    if session.is_draft:
+        raise HTTPException(status_code=409, detail="Confirm this draft in Review first.")
+    require_known(user, [body.session_type, *body.extra_types])
+
+    updated = session.model_copy(
+        update={
+            **body.model_dump(),
+            "schedule_week_start": _week_start_for(user.user_id, body.date),
+        }
+    )
+    entries = (
+        workouts_repo.list_for_session(user.user_id, session.session_id, session.date)
+        if body.date != session.date
+        else []
+    )
+    try:
+        return sessions_repo.replace(
+            updated,
+            if_status=LOGGED_STATUSES,
+            remove=entries,
+            add=[e.model_copy(update={"date": body.date}) for e in entries],
+        )
+    except ConflictError:
+        raise HTTPException(
+            status_code=409, detail="This session changed or was deleted. Reload to see it."
+        ) from None
 
 
 @router.delete("/{session_id}", status_code=204)

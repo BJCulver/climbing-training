@@ -14,7 +14,7 @@ The app sends the session to the API, which writes it to DynamoDB. No AI is invo
 
 ## Logging by typed note
 
-The backend calls Claude while the app waits, saves the draft and returns it. If Claude fails, the text is still saved for the user to fill in.
+The backend saves the text, calls Claude while the app waits, then fills in the draft and returns it. If Claude fails or takes too long, the text is still there for the user to fill in.
 
 ## Logging by voice note
 
@@ -54,7 +54,8 @@ Dashed arrows with open heads are events; the others are requests and their repl
 
 - The audio goes straight to S3, so it avoids the API's size limits and doesn't tie up the backend.
 - S3 starts the next step, so nothing is lost if the app closes right after uploading. Only files under `uploads/` count; transcripts share the bucket and would otherwise start a new job each.
-- Transcribe reports failures as well as successes, so a failed job doesn't leave a draft stuck at "transcribing".
+- Transcribe reports failures as well as successes, so a failed job becomes a draft to fill in by hand. So does a job that can't start. If a step crashes instead, the draft can still be filled in while it says "transcribing".
+- Events can arrive twice, and Lambda retries failures. The session's id comes from the upload's name, so a repeat finds the same draft and job. Results are saved only if the draft is still "transcribing", in one transaction with its measurements, so a repeat can't undo what the user confirmed.
 - The transcription job is named after the session, so the second Lambda knows which draft to fill in.
 - Claude's answer must match a fixed schema and use only the user's own session types. If it doesn't, or Claude can't be reached, the draft becomes `extraction_failed`: the text is kept and the user fills in the rest.
 - Drafts don't count toward the plan until confirmed on the Review page.

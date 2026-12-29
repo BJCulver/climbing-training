@@ -22,9 +22,9 @@ from pydantic import ValidationError
 
 from ..config import get_settings
 from ..domain import AiStatus, Session, SessionTypeDef, WorkoutEntry
+from ..dynamo import ConflictError
 from ..repositories import sessions as sessions_repo
 from ..repositories import users as users_repo
-from ..repositories import workouts as workouts_repo
 from ..schemas import ExtractedSession
 from ..session_types import DEFAULT_SESSION_TYPES, types_for
 from .claude import ClaudeError, ask_claude
@@ -108,13 +108,30 @@ def parse_extraction_response(
     return extracted
 
 
+def _finish_draft(
+    session: Session, status: AiStatus, entries: Sequence[WorkoutEntry] = ()
+) -> Session:
+    """
+    Save the result, unless the draft has moved on: events can arrive twice,
+    and the user can discard a draft or fill it in while this runs. Their
+    version wins.
+    """
+    session.ai_status = status
+    try:
+        return sessions_repo.replace(session, if_status={AiStatus.transcribing}, add=entries)
+    except ConflictError:
+        logger.info("Session %s has moved on; leaving it as it is", session.session_id)
+        return sessions_repo.get(session.session_id) or session
+
+
 def draft_from_text(
     session: Session,
     text: str,
     types: Sequence[SessionTypeDef],
 ) -> Session:
     """
-    Turn free text (a transcript or a pasted note) into a draft on `session`:
+    Turn free text (a transcript or a pasted note) into a draft on `session`,
+    which is already saved as "transcribing":
     extracted fields + workout entries, ai_status ready_for_review — or
     extraction_failed, keeping the text, if the model's output is unusable.
     Shared by the Transcribe-completion Lambda and the paste-a-note endpoint.
@@ -134,8 +151,7 @@ def draft_from_text(
         # and can fill the draft in by hand on the Review page — never leave
         # it stuck at "transcribing" or turn it into a 500.
         logger.exception("Draft failed: couldn't read the note for session %s", session.session_id)
-        session.ai_status = AiStatus.extraction_failed
-        return sessions_repo.put(session)
+        return _finish_draft(session, AiStatus.extraction_failed)
 
     session.session_type = extracted.session_type
     session.extra_types = extracted.extra_types
@@ -143,20 +159,16 @@ def draft_from_text(
     session.effort = extracted.effort
     session.pain = extracted.pain
     session.notes = extracted.notes
-    session.ai_status = AiStatus.ready_for_review
-
-    # Entries first, session status last: if this dies midway the session
-    # isn't left reading "ready" with entries missing.
-    for entry in extracted.workout_entries:
-        workouts_repo.put(
-            WorkoutEntry(
-                user_id=session.user_id,
-                session_id=session.session_id,
-                date=session.date,
-                **entry.model_dump(),
-            )
+    entries = [
+        WorkoutEntry(
+            user_id=session.user_id,
+            session_id=session.session_id,
+            date=session.date,
+            **entry.model_dump(),
         )
-    return sessions_repo.put(session)
+        for entry in extracted.workout_entries
+    ]
+    return _finish_draft(session, AiStatus.ready_for_review, entries)
 
 
 def handler(event: dict, _context: Any) -> None:
@@ -169,13 +181,16 @@ def handler(event: dict, _context: Any) -> None:
 
     session = sessions_repo.get(session_id)
     if session is None:
-        logger.error("Draft failed: no session for job %s (session %s)", job_name, session_id)
+        # Discarded while it was being transcribed.
+        logger.info("No session for job %s any more", job_name)
+        return
+    if session.ai_status != AiStatus.transcribing:
+        logger.info("Session %s is already %s", session_id, session.ai_status.value)
         return
 
     if detail["TranscriptionJobStatus"] == "FAILED":
         logger.error("Draft failed: transcription failed for session %s", session_id)
-        session.ai_status = AiStatus.extraction_failed
-        sessions_repo.put(session)
+        _finish_draft(session, AiStatus.extraction_failed)
         return
 
     # The real "Transcribe Job State Change" event carries only the job name
@@ -192,8 +207,7 @@ def handler(event: dict, _context: Any) -> None:
         # than raise (Lambda would retry the same failure) and leave the
         # draft stuck at "transcribing".
         logger.exception("Draft failed: couldn't fetch the transcript for session %s", session_id)
-        session.ai_status = AiStatus.extraction_failed
-        sessions_repo.put(session)
+        _finish_draft(session, AiStatus.extraction_failed)
         return
 
     user = users_repo.get(session.user_id)

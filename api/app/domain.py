@@ -49,6 +49,12 @@ class AiStatus(str, enum.Enum):
     extraction_failed = "extraction_failed"
 
 
+DRAFT_STATUSES = frozenset(
+    {AiStatus.transcribing, AiStatus.ready_for_review, AiStatus.extraction_failed}
+)
+LOGGED_STATUSES = frozenset(AiStatus) - DRAFT_STATUSES
+
+
 class CheckpointStatus(str, enum.Enum):
     planned = "planned"
     done = "done"
@@ -119,6 +125,8 @@ class BlockTemplate(BaseModel):
     status: TemplateStatus = TemplateStatus.active
     parent_template_id: uuid.UUID | None = None
     weeks: list[TemplateWeek] = Field(default_factory=list)
+    # Goes up with each edit, so an edit can tell if another got there first.
+    version: int = 0
 
 
 class ScheduleWeek(BaseModel):
@@ -159,11 +167,7 @@ class Session(BaseModel):
     @property
     def is_draft(self) -> bool:
         """AI-extracted and not yet confirmed — doesn't count toward the plan."""
-        return self.ai_status in {
-            AiStatus.transcribing,
-            AiStatus.ready_for_review,
-            AiStatus.extraction_failed,
-        }
+        return self.ai_status in DRAFT_STATUSES
 
 
 class WorkoutEntry(BaseModel):

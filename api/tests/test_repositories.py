@@ -3,8 +3,11 @@
 import uuid
 from decimal import Decimal
 
+import pytest
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
+from app import dynamo
 from app.domain import BlockTemplate, Prescription, TemplateWeek
 from app.dynamo import _from_ddb, _to_ddb, query_all, table
 from app.repositories import plans as plans_repo
@@ -57,3 +60,18 @@ def test_query_all_follows_pagination():
 
     items = list(query_all(tbl, KeyConditionExpression=Key("user_id").eq(str(user_id)), Limit=2))
     assert sorted(i["cycle_id"] for i in items) == [f"c{i}" for i in range(7)]
+
+
+def test_the_env_file_can_redirect_the_database(monkeypatch, tmp_path):
+    """boto3 reads only real environment variables, so .env has to go through Settings:
+    without that, local work would use the live tables."""
+    monkeypatch.delenv("AWS_ENDPOINT_URL_DYNAMODB")
+    (tmp_path / ".env").write_text("AWS_ENDPOINT_URL_DYNAMODB=http://localhost:8001\n")
+    monkeypatch.chdir(tmp_path)
+    dynamo.reset_clients()
+    assert dynamo.dynamodb().meta.client.meta.endpoint_url == "http://localhost:8001"
+
+
+def test_a_refusal_that_is_not_a_conflict_is_not_mistaken_for_one():
+    with pytest.raises(ClientError):
+        dynamo.write_together([{"Put": {"TableName": "nope", "Item": {"id": "x"}}}])

@@ -39,9 +39,9 @@ FAKE_AWS_ENV = {
 def aws(monkeypatch):
     for key, value in FAKE_AWS_ENV.items():
         monkeypatch.setenv(key, value)
-    # A real endpoint override (e.g. DynamoDB Local in someone's shell)
-    # must never leak into tests.
-    monkeypatch.delenv("AWS_ENDPOINT_URL_DYNAMODB", raising=False)
+    # A real endpoint override (e.g. DynamoDB Local in someone's shell or .env)
+    # must never leak into tests; empty wins over both.
+    monkeypatch.setenv("AWS_ENDPOINT_URL_DYNAMODB", "")
     # Nor a real way to reach Claude; empty values also win over a .env file.
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     monkeypatch.setenv("ANTHROPIC_FEDERATION_RULE_ID", "")

@@ -19,13 +19,13 @@ USER_SUB = "e2e-user"
 def main(port: int) -> None:
     # Fake credentials first, so nothing here can ever reach a real account.
     os.environ.pop("AWS_PROFILE", None)
-    os.environ.pop("AWS_ENDPOINT_URL_DYNAMODB", None)
     os.environ.update(
         AWS_ACCESS_KEY_ID="testing",
         AWS_SECRET_ACCESS_KEY="testing",
         AWS_SESSION_TOKEN="testing",
         AWS_DEFAULT_REGION="us-east-1",
         DEV_AUTH_USER_SUB=USER_SUB,
+        AWS_ENDPOINT_URL_DYNAMODB="",  # wins over a .env file
     )
     with mock_aws():
         from app.domain import User
