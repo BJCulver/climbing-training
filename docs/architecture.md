@@ -1,6 +1,6 @@
 # Architecture
 
-A web app on Cloudflare talks to an API on AWS Lambda, which stores everything in DynamoDB. Voice notes go through a separate background pipeline. The system diagram is in the [README](../README.md#how-it-works). There's no private network (VPC), because nothing needs one ([0009](decisions/0009-dynamodb-over-rds-postgres.md)).
+A web app on Cloudflare talks to an API on AWS Lambda, which stores everything in DynamoDB. Voice notes go through a separate background pipeline. The container diagram ([C4](https://c4model.com) level 2) is in the [README](../README.md#how-it-works). There's no private network (VPC), because nothing needs one ([0009](decisions/0009-dynamodb-over-rds-postgres.md)).
 
 ## Signing in
 
@@ -14,38 +14,47 @@ The app sends the session to the API, which writes it to DynamoDB. No AI is invo
 
 ## Logging by typed note
 
-The API calls Claude while the app waits, then returns the draft.
+The backend calls Claude while the app waits, saves the draft and returns it. If Claude fails, the text is still saved for the user to fill in.
 
 ## Logging by voice note
 
-Transcription takes a while, so this runs in the background:
+Transcription can outlast an API request, so this runs in the background:
 
 ```mermaid
 sequenceDiagram
+  actor User as Climber
   participant App as Web app
-  participant API
-  participant S3
-  participant Start as Lambda: start
+  participant API as Backend
+  participant S3 as File storage (S3)
+  participant Start as Start function
   participant T as Transcribe
-  participant Extract as Lambda: extract
+  participant Extract as Extract function
   participant C as Claude
-  participant DB as DynamoDB
+  participant DB as Database (DynamoDB)
 
+  User->>App: record a voice note
   App->>API: ask for an upload link
   API-->>App: presigned URL
   App->>S3: upload audio
-  S3->>Start: upload event
+  S3--)Start: audio uploaded
   Start->>DB: save session (transcribing)
   Start->>T: start job
   T->>S3: save transcript
-  T->>Extract: job finished (EventBridge)
+  T--)Extract: job finished (via EventBridge)
   Extract->>S3: read transcript
   Extract->>C: transcript + the user's session types
   C-->>Extract: structured session
   Extract->>DB: save draft (ready_for_review)
-  App->>API: load drafts on the Review page
+  User->>App: open the Review page
+  App->>API: load drafts
+  User->>App: check and confirm
 ```
 
+Dashed arrows with open heads are events; the others are requests and their replies.
+
+- The audio goes straight to S3, so it avoids the API's size limits and doesn't tie up the backend.
+- S3 starts the next step, so nothing is lost if the app closes right after uploading. Only files under `uploads/` count; transcripts share the bucket and would otherwise start a new job each.
+- Transcribe reports failures as well as successes, so a failed job doesn't leave a draft stuck at "transcribing".
 - The transcription job is named after the session, so the second Lambda knows which draft to fill in.
 - Claude's answer must match a fixed schema and use only the user's own session types. If it doesn't, or Claude can't be reached, the draft becomes `extraction_failed`: the text is kept and the user fills in the rest.
 - Drafts don't count toward the plan until confirmed on the Review page.

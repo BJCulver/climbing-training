@@ -20,30 +20,59 @@ The guest account is read-only and full of made-up training. Real accounts are i
 ## How it works
 
 ```mermaid
+---
+title: "Climbing Training: container diagram"
+---
 flowchart TB
-  Cloudflare["Cloudflare: hosts the app"] --> PWA["React web app"]
-  PWA -->|"sign in"| Cognito
-  PWA -->|"API calls"| APIGW["API Gateway"]
-  PWA -->|"voice notes"| S3["S3: audio"]
+  climber["<b>Climber</b><br/>[Person]<br/>Logs training, checks progress"]
+  cognito["<b>Cognito</b><br/>[External: AWS]<br/>Signs users in"]
 
-  subgraph AWS
-    Cognito
-    APIGW --> API["Lambda: FastAPI"]
-    S3 --> Start["Lambda: start transcription"]
-    Start --> Transcribe["Amazon Transcribe"]
-    Transcribe -->|"via EventBridge"| Extract["Lambda: extract session"]
-    API --> DB[("DynamoDB")]
-    Start --> DB
-    Extract --> DB
+  subgraph system["Climbing Training"]
+    app["<b>Web app</b><br/>[React, on Cloudflare]<br/>Logging, plan, history, review"]
+    gateway["<b>API Gateway</b><br/>[AWS]<br/>Checks sign-in tokens"]
+    api["<b>Backend</b><br/>[Python, FastAPI on Lambda]<br/>Handles requests"]
+    files[("<b>File storage</b><br/>[S3]<br/>Audio and transcripts")]
+    start["<b>Start function</b><br/>[Python on Lambda]<br/>Begins transcription"]
+    extract["<b>Extract function</b><br/>[Python on Lambda]<br/>Turns transcripts into drafts"]
+    db[("<b>Database</b><br/>[DynamoDB]<br/>Users, plans, sessions")]
   end
 
-  API -->|"typed notes"| Claude["Claude (Anthropic API)"]
-  Extract -->|"transcripts"| Claude
+  transcribe["<b>Transcribe</b><br/>[External: AWS]<br/>Turns speech into text"]
+  claude["<b>Claude Haiku</b><br/>[External: Anthropic]<br/>Turns text into fields"]
+
+  climber -->|"logs and reviews sessions"| app
+  app -->|"signs in"| cognito
+  app -->|"sends requests with a token"| gateway
+  gateway -->|"passes on valid requests"| api
+  api -->|"reads and saves data"| db
+  api -->|"sends typed notes"| claude
+  app -->|"uploads audio"| files
+  files -.->|"audio uploaded"| start
+  start -->|"creates the session"| db
+  start -->|"starts a job"| transcribe
+  transcribe -->|"saves the transcript"| files
+  transcribe -.->|"job finished"| extract
+  extract -->|"reads the transcript"| files
+  extract -->|"sends the transcript"| claude
+  extract -->|"saves the draft"| db
+
+  classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+  classDef own fill:#1168bd,stroke:#0b4884,color:#ffffff
+  classDef external fill:#6b6b6b,stroke:#4a4a4a,color:#ffffff
+  class climber person
+  class app,gateway,api,files,start,extract,db own
+  class cognito,transcribe,claude external
+  style system fill:none,stroke:#888888,stroke-dasharray:5 5
 ```
 
-Log a session with a form, a typed note or a voice note. Voice notes are transcribed first; Claude then turns the text into a draft. Drafts don't count toward the plan until you confirm them.
+**Key:** solid arrows are requests; dashed arrows are events that start the next step. Blue is part of this project; gray is an outside service.
 
-More: [architecture](docs/architecture.md) · [data model](docs/data-model.md)
+- **Typed note:** the backend asks Claude to structure the note, saves the draft and returns it, all in one request.
+- **Voice note:** the app gets an upload link from the backend and sends the audio straight to S3. Transcription and Claude then run in the background, and the draft appears on the Review page.
+
+Drafts don't count toward the plan until you confirm them.
+
+More: [architecture](docs/architecture.md), including the voice-note sequence · [data model](docs/data-model.md)
 
 ## Key decisions
 
