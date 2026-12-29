@@ -31,7 +31,7 @@ resource "aws_synthetics_canary" "guest" {
   failure_retention_period = 30
 
   schedule {
-    expression = "rate(${var.every_hours} hours)"
+    expression = "cron(17 0/${var.every_hours} * * ? *)" # rate() stops at one hour
   }
 
   run_config {
@@ -59,14 +59,7 @@ resource "aws_cloudwatch_metric_alarm" "guest_check_failing" {
   treat_missing_data  = "breaching" # a check that quietly stops is a failure too
 }
 
-# AWS names the check's function itself. Its role can't create a log group, so
-# this is the only one and its logs expire like the others.
-resource "aws_cloudwatch_log_group" "canary" {
-  name              = "/aws/lambda/${split(":", aws_synthetics_canary.guest.engine_arn)[6]}"
-  retention_in_days = var.log_retention_days
-}
-
-# Reports, and a screenshot when a step fails.
+# Each run's report, and a screenshot when a step fails.
 resource "aws_s3_bucket" "results" {
   bucket        = "${var.name_prefix}-guest-check-${var.bucket_suffix}"
   force_destroy = true
@@ -106,10 +99,10 @@ resource "aws_iam_role" "canary" {
   })
 }
 
-data "aws_region" "current" {}
-data "aws_caller_identity" "current" {}
-
 # What AWS says a canary needs, and nothing in the app: it only visits the site.
+# Without CloudWatch Logs: AWS names that log group itself and this provider
+# version can't read the name, so its logs would never expire. The report says
+# which step failed and why.
 resource "aws_iam_role_policy" "canary" {
   name = "${var.name_prefix}-guest-check"
   role = aws_iam_role.canary.id
@@ -130,11 +123,6 @@ resource "aws_iam_role_policy" "canary" {
         Effect   = "Allow"
         Action   = "s3:ListAllMyBuckets"
         Resource = "*"
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = "arn:aws:logs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/cwsyn-${local.name}-*"
       },
       {
         Effect    = "Allow"
