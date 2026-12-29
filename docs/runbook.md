@@ -124,6 +124,12 @@ To test it: `aws cloudwatch set-alarm-state --region us-east-1 --alarm-name clim
 - **Don't click the unsubscribe link** at the bottom of an alert email: one click turns the alerts off, with no warning here.
 - **To check who's signed up:** `aws sns list-subscriptions --region us-east-1`. A `SubscriptionArn` of `PendingConfirmation` means the link hasn't been clicked. The topic's own count can lag by a minute or so.
 
+## Spending alert
+
+`infra/account` emails the same address when this month's AWS cost passes $2.50, passes $5, or is on course to pass $5. It's a warning, not a cap, and AWS's cost figures run up to a day behind. It doesn't cover Claude, which Anthropic bills separately: set a spend limit in the [Claude Console](https://platform.claude.com).
+
+To change it, edit `infra/account/main.tf`, then from a computer: `infra/configure.sh account && cd infra/account && terraform init -backend-config=backend.hcl && terraform apply`
+
 ## Guest check
 
 Every six hours, CloudWatch Synthetics opens the live site in a real browser, signs in as the guest, reads the history, and checks that saving a session is refused (`infra/modules/guest-check`). It notices what the other alarms can't: nobody being able to get in.

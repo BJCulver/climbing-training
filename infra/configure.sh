@@ -5,12 +5,14 @@
 #
 #   infra/configure.sh dev             the app
 #   infra/configure.sh github-deploy   GitHub's permission to deploy it
+#   infra/configure.sh account         the spending alert
 set -euo pipefail
 
 case "${1:-}" in
   dev)           dir=envs/dev      key=dev ;;
   github-deploy) dir=github-deploy key=github-deploy ;;
-  *) echo "usage: infra/configure.sh dev|github-deploy" >&2; exit 1 ;;
+  account)       dir=account       key=account ;;
+  *) echo "usage: infra/configure.sh dev|github-deploy|account" >&2; exit 1 ;;
 esac
 cd "$(dirname "$0")/$dir"
 
@@ -40,7 +42,9 @@ $MARK
 bucket_suffix                   = "$account"
 cognito_hosted_ui_domain_prefix = "climbing-app-dev-bjculver"
 HCL
-else
+elif [ "$1" = github-deploy ]; then
   printf '%s\nstate_bucket = "%s"\n' "$MARK" "$bucket" > terraform.tfvars
+else
+  echo "$MARK" > terraform.tfvars
 fi
 echo "Wrote infra/$dir/{backend.hcl,terraform.tfvars}"

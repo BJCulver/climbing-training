@@ -100,4 +100,4 @@ Someone who never gets in never reports it. So every six hours CloudWatch Synthe
 
 ## Limits on cost
 
-API Gateway limits request rates, accounts are invite-only, and nothing runs when idle.
+API Gateway limits request rates, accounts are invite-only, and nothing runs when idle. A budget emails if AWS costs more than expected ([runbook](runbook.md#spending-alert)).
