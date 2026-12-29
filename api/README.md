@@ -4,13 +4,17 @@ FastAPI backend on Lambda (via Mangum) behind API Gateway, storing everything in
 
 ## Local dev
 
+Run `scripts/setup.sh` from the repo root first. Then, from here:
+
 ```
-uv venv .venv && uv pip install -r requirements-dev.txt --python .venv/bin/python
-cp .env.example .env              # set DEV_AUTH_USER_SUB to act as a Cognito user locally
-docker run -p 8001:8000 amazon/dynamodb-local      # or skip and point at real AWS
+cp .env.example .env              # set DEV_AUTH_USER_SUB to any UUID to act as that user
+docker run -p 8001:8000 amazon/dynamodb-local
+export AWS_ENDPOINT_URL_DYNAMODB=http://localhost:8001 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local
 .venv/bin/python -m scripts.local_tables            # creates the 8 tables locally
 .venv/bin/uvicorn app.main:app --reload
 ```
+
+Without `AWS_ENDPOINT_URL_DYNAMODB`, the API and scripts use the live tables.
 
 ## Tests
 
@@ -49,14 +53,17 @@ app/
   schemas.py       API request/response contract
   session_types.py Default session types, and lookups into a user's own list
   repositories/    One module per table — each encodes its access pattern
-  routers/         sessions, session-types, workout-entries, schedule, benchmarks, uploads
+  auth.py          Finds the signed-in user; stops read-only accounts from writing
+  routers/         sessions, session-types, workout-entries, schedule, plan, benchmarks, uploads, me
   services/
+    adherence.py   Compares a week's sessions with its targets
     transcribe.py  Lambda: S3 upload -> start Transcribe job
     extract.py     Lambda: Transcribe complete -> extraction by Claude -> draft
     claude.py      The only code that calls Claude (Anthropic's API)
 scripts/
   local_tables.py  Table key schemas (mirrors Terraform) + local creation
   seed_cycle_1.py  Ports the Cycle 1 plan from the original spreadsheet
+  seed_demo.py     Fills the guest account with made-up training
   e2e_server.py    This API on in-memory AWS, for the browser tests in ../web/e2e
 tests/
 ```
@@ -68,3 +75,5 @@ tests/
 ## Known gaps
 
 - No referential integrity from the database — DynamoDB has no foreign keys. The routers check the references that matter (a workout entry's session, a result's checkpoint, both scoped to the same user); anything else is the caller's responsibility.
+- Two simultaneous first requests from a new user can create two `users` items.
+- If AWS delivers a voice upload event twice, it creates two drafts.

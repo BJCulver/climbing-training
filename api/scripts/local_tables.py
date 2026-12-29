@@ -5,7 +5,7 @@ shapes Terraform does. tests/test_table_specs.py fails if this drifts
 from the Terraform.
 
 Local dev:
-    AWS_ENDPOINT_URL_DYNAMODB=http://localhost:8000 python -m scripts.local_tables
+    AWS_ENDPOINT_URL_DYNAMODB=http://localhost:8001 python -m scripts.local_tables
 """
 
 from typing import Any

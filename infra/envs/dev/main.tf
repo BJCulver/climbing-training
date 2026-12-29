@@ -43,8 +43,7 @@ module "storage" {
 
 module "cdn" {
   source = "../../modules/cdn"
-  # Off until AWS verifies the account for CloudFront (new accounts get
-  # AccessDenied on CreateDistribution). Flip enable_cdn in tfvars then.
+  # Off: Cloudflare hosts the web app (docs/runbook.md). Kept as an alternative.
   count = var.enable_cdn ? 1 : 0
 
   name_prefix                          = var.name_prefix

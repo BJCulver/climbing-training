@@ -1,11 +1,10 @@
 """
 Seeds Cycle 1 (Dec 2026 - Apr 2027) — ported from the Google Sheet
-built during planning (docs/data-model.md documents the mapping in detail).
+built during planning (docs/decisions/0007 explains what changed).
 
-This is Phase 2 of the plan ("port the plan data") as code: the Block
-Templates library, the Schedule mapping calendar weeks to those
-templates, and the Test Schedule checkpoints. Idempotent — matched by
-name/label, so re-running updates rather than duplicates.
+The block templates, the schedule mapping calendar weeks to them, and the test
+checkpoints. Idempotent — matched by name/label, so re-running updates rather
+than duplicates.
 
 Run once the tables + a user exist:
     python -m scripts.seed_cycle_1 <user_id>

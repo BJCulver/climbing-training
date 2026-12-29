@@ -70,20 +70,22 @@ If drafts come back "couldn't read this automatically", the reason is in the fun
 3. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as repository secrets on GitHub.
 4. Set `web_origin` in `infra/envs/dev/web.auto.tfvars` to `https://climbing-training.<subdomain>.workers.dev`, merge, and deploy.
 
-## Seeding plan data
+## Writing to the live tables from a computer
 
-After the first apply, once you have a user id: `cd api && .venv/bin/python -m scripts.seed_cycle_1 <user_id>` (see `api/README.md`).
+The scripts below use the live tables by default. First sign in to AWS and export credentials (the first two commands under [Deploying](#deploying)), and make sure `api/.env` doesn't set `AWS_ENDPOINT_URL_DYNAMODB`.
 
-## Guest account
+**Plan data for a user:** `cd api && .venv/bin/python -m scripts.seed_cycle_1 <user_id>`. Safe to run again.
 
-`guest@example.com` has a public password (in the README). Its `users` item has `read_only: true`, which makes the API refuse anything but reads.
+**Guest account.** `guest@example.com` has a public password (in the README), and its `users` item has `read_only: true`. Its data doesn't move with the calendar, so refresh it now and then. Set the password last: until the data script has run, the account isn't read-only.
 
-Its data doesn't move with the calendar. To refresh it, delete the sign-in account and create it again, then fill it: `cd api && .venv/bin/python -m scripts.seed_demo <its cognito sub>`.
+1. Delete the `guest@example.com` sign-in account in Cognito. Its old data stays in the tables, unused.
+2. Create it again without a permanent password: `aws cognito-idp admin-create-user --message-action SUPPRESS ...`, and note its `sub`.
+3. Fill it and make it read-only: `cd api && .venv/bin/python -m scripts.seed_demo <sub>`
+4. Set the README's password: `aws cognito-idp admin-set-user-password --permanent ...`
 
 ## Rolling back
 
-- Infra: `terraform plan` against a previous commit's `.tf` files, or `terraform state` surgery for one-off fixes — document specific recipes here as they come up.
-- API/web: revert the commit on `main` and deploy again.
+Revert the commit on `main` and deploy again.
 
 ## Logs
 
