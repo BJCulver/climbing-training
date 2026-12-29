@@ -3,6 +3,9 @@
 /** Its message is already written for the person using the app. */
 export class UserFacingError extends Error {}
 
+/** Cognito turned the sign-in down. Its message is fit to show, but worth hearing about too. */
+export class SignInRefusedError extends Error {}
+
 /** No answer at all: offline, or the server can't be reached. */
 export class NetworkError extends UserFacingError {
   constructor(cause: unknown) {

@@ -7,6 +7,7 @@ let sent: { where: string; message: string; stack: string }[]
 let report: typeof import('./report')
 
 beforeEach(async () => {
+  localStorage.clear()
   sent = []
   server.use(
     http.post(`${API_BASE_URL}/client-errors`, async ({ request }) => {
@@ -26,7 +27,7 @@ describe('failure', () => {
   it('reports a bug and admits it', async () => {
     expect(report.failure('save session', new TypeError('x is undefined'))).toMatch(/went wrong in the app/)
     await vi.waitFor(() => expect(sent).toHaveLength(1))
-    expect(sent[0]).toMatchObject({ where: 'save session', message: 'x is undefined' })
+    expect(sent[0]).toMatchObject({ where: expect.stringMatching(/^save session at 2/), message: 'x is undefined' })
     expect(sent[0].stack).toContain('report.test')
   })
 
@@ -54,17 +55,38 @@ describe('failure', () => {
     expect(sent[1].message).toHaveLength(500)
   })
 
-  it('gives up quietly if the report itself fails', async () => {
+  it("saves a report it can't send, without retrying in a loop, and sends it later", async () => {
     let calls = 0
     server.use(
-      http.post(`${API_BASE_URL}/client-errors`, () => {
-        calls++
-        return HttpResponse.json({}, { status: 500 })
-      }),
+      http.post(
+        `${API_BASE_URL}/client-errors`,
+        () => {
+          calls++
+          return HttpResponse.json({ message: 'Unauthorized' }, { status: 401 })
+        },
+        { once: true },
+      ),
     )
-    report.reportError('x', new Error('boom'))
+    report.reportError('start signing in', new Error('boom'))
+    await vi.waitFor(() => expect(localStorage.getItem('climbing.unsent-errors')).toContain('boom'))
     await settle()
     expect(calls).toBe(1)
+    expect(sent).toEqual([])
+
+    report.sendSavedReports()
+    await vi.waitFor(() => expect(sent.map((e) => e.message)).toEqual(['boom']))
+    expect(localStorage.getItem('climbing.unsent-errors')).toBeNull()
+  })
+
+  it('keeps only a few, and copes with saved reports it cannot read', async () => {
+    server.use(http.post(`${API_BASE_URL}/client-errors`, () => HttpResponse.error()))
+    for (let i = 0; i < 8; i++) report.reportError('x', new Error(`e${i}`))
+    await settle()
+    expect(JSON.parse(localStorage.getItem('climbing.unsent-errors')!)).toHaveLength(5)
+
+    localStorage.setItem('climbing.unsent-errors', '{oops')
+    report.sendSavedReports()
+    expect(localStorage.getItem('climbing.unsent-errors')).toBeNull()
   })
 
   it('catches errors nothing else did', async () => {
