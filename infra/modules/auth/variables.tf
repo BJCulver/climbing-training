@@ -8,7 +8,7 @@ variable "hosted_ui_domain_prefix" {
 }
 
 variable "callback_urls" {
-  description = "Allowed OAuth redirect URLs after login (e.g. the PWA's /callback route, for both localhost dev and the deployed CloudFront URL)."
+  description = "Allowed OAuth redirect URLs after login (e.g. the PWA's /callback route, for both localhost dev and the deployed URL)."
   type        = list(string)
 }
 

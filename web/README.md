@@ -45,7 +45,7 @@ npm run build:android                       # vite build --mode capacitor (no se
 cd android && ./gradlew assembleDebug       # -> app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, platform 37). In this dev box they live in `~/.local/jdk/` and `~/Android/Sdk/`. API URL and Cognito settings come from `.env` at build time, same as `npm run build`.
+Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, platform 37). `scripts/setup.sh` doesn't install them. API URL and Cognito settings come from `.env` at build time, same as `npm run build`.
 
 Inside the app, pages are served from `https://localhost`. Cognito's sign-in page loads in the same WebView (`server.allowNavigation` in `capacitor.config.ts`), so its redirect to `https://localhost/callback` lands back in the app. That origin must be in Terraform's `callback_urls`, `logout_urls` and `cors_allowed_origins` (it is, in `infra/envs/dev/variables.tf`).
 
@@ -53,21 +53,24 @@ Inside the app, pages are served from `https://localhost`. Cognito's sign-in pag
 
 ```
 src/
+  App.tsx         sign-in, navigation, the read-only banner
   lib/
-    api.ts        typed client for the FastAPI backend
-    recorder.ts   MediaRecorder wrapper for voice-memo capture
+    api.ts        typed client for the API
+    auth.ts       Cognito sign-in and token renewal
+    recorder.ts   voice-note recording
     sessionTypes.ts  the user's session types: context, names, short codes
+    calendar.ts, planGrid.ts  data shaping for History and Plan
   pages/
-    LogPage.tsx   manual logging form + recent sessions + voice-note recording
-    HistoryPage.tsx  week-by-day calendar of done sessions (type codes, colored by pain or effort)
-    SettingsPage.tsx  add, edit, hide and delete session types
-  test/           vitest setup, MSW server/handlers, MediaRecorder/getUserMedia mocks
+    ThisWeekPage  this week's targets and progress
+    HistoryPage   calendar of done sessions, colored by pain or effort
+    PlanPage      planned vs. done by week; edit targets
+    LogPage       form, typed note and voice note
+    ReviewPage    check, edit and confirm AI drafts
+    TestsPage     benchmark test results
+    SettingsPage  add, edit, hide and delete session types
+  test/           vitest setup, mock API, recording mocks
 ```
-
-## Known gaps (later phases, not yet done)
-
-- No Dashboard/charts yet (Phase 4).
 
 ## Dependency note
 
-`vite-plugin-pwa` pulls in `workbox-build`, which currently depends on vulnerable transitive versions of `glob`/`minimatch` (moderate severity, build-tooling-only — not shipped to the browser bundle). `npm audit fix --force` "fixes" this by downgrading to a much older `vite-plugin-pwa` that pulls in a *high*-severity `serialize-javascript` RCE instead — worse, not better. Left as-is; revisit when workbox-build updates its own dependency.
+`npm audit` reports 4 moderate issues in `vite-plugin-pwa`'s build tooling, which isn't shipped to the browser. Its suggested fix is a breaking downgrade, so it's left alone until the plugin updates.

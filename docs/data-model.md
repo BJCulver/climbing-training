@@ -2,7 +2,7 @@
 
 DynamoDB, 8 tables, `PAY_PER_REQUEST` billing (see `docs/decisions/0009-dynamodb-over-rds-postgres.md` for why — this replaced an RDS Postgres design estimated at ~$60/month sitting idle). Each table's key schema is chosen for the specific access pattern it needs to serve, not generic CRUD — that's the real difference from the relational version this superseded.
 
-This is the reference for `api/app/repositories/*.py` — when they diverge, this file is wrong and should be updated.
+`api/app/repositories/*.py` implements this. If the two differ, this file is wrong.
 
 ## Tables
 
@@ -13,13 +13,14 @@ This is the reference for `api/app/repositories/*.py` — when they diverge, thi
 | `block_templates` | PK `user_id` · SK `template_id` | List/get templates for a user. `weeks` is a nested list attribute (`[{week_number, prescription}, ...]`) — weeks are never read independently of their template, so there's no separate table for them (see below). |
 | `schedule_weeks` | PK `user_id` · SK `week_start_date` (ISO string) | "Which week covers date X" — query PK=user_id, SK ≤ X, descending, limit 1, then verify `week_end_date` ≥ X in code. "List all weeks for a user" is the same query with no SK bound. |
 | `sessions` | PK `session_id` · GSI1 PK `user_id`, SK `date#session_id` | Point lookup by id (the AI pipeline recovers a session_id alone from the Transcribe job name — this is why the table's own PK is session_id, not user_id). GSI1 serves "list a user's sessions by date." |
-| `workout_entries` | PK `user_id` · SK `date#entry_id` · GSI1 PK `user_id`, SK `exercise#date#entry_id` | "List entries for a user by date" (table); "progression over time for exercise X" (GSI1) — this is what feeds the Dashboard charts. |
+| `workout_entries` | PK `user_id` · SK `date#entry_id` · GSI1 PK `user_id`, SK `exercise#date#entry_id` | "List entries for a user by date" (table); "progression over time for exercise X" (GSI1) — the API supports it, but no screen uses it yet. |
 | `test_checkpoints` | PK `user_id` · SK `planned_date#checkpoint_id` | List checkpoints for a user in chronological order. |
-| `test_results` | PK `user_id` · SK `test_name#recorded_date#result_id` | "All results for test X over time" via `begins_with(SK, test_name)` — the Dashboard's main query, directly, not a scan. |
+| `test_results` | PK `user_id` · SK `test_name#recorded_date#result_id` | "All results for test X over time" via `begins_with(SK, test_name)`. The Tests page loads all results and filters in the browser. |
 
-## Item shapes (the Pydantic models in `app/schemas.py` are the source of truth; this is the summary)
+## Item shapes (the Pydantic models in `api/app/domain.py` are the source of truth; this is the summary)
 
-- **users**: `user_id, email, cognito_sub, created_at, session_types`
+- **users**: `user_id, email, cognito_sub, created_at, session_types, read_only`
+  - `read_only`: true for the public guest account; the API refuses it anything but reads.
   - `session_types`: `[{key, label, abbr, tracked, archived}]`, the user's own list of session types, or null until they first edit it, meaning the defaults in `api/app/session_types.py`. Sessions and plan targets store the `key`, which never changes; `label` and `abbr` can. Untracked types are never called out as unplanned; archived ones are hidden from pickers and the AI but still render. See `docs/decisions/0010-user-defined-session-types.md`.
 - **cycles**: `user_id, cycle_id, label, start_date, end_date, notes`
 - **block_templates**: `user_id, template_id, name, source (hand_authored|ai_generated), status (active|proposed|archived), parent_template_id, weeks: [{week_number, prescription}]`
@@ -35,9 +36,9 @@ Sessions count toward plan targets via `session_type` plus `extra_types` ("also 
 ## What changed vs. the RDS version
 
 - `block_template_weeks` folded into `block_templates` (nested list) — it was always read/written with its parent anyway.
-- No foreign keys — DynamoDB doesn't enforce them. Referential integrity (e.g. a `workout_entries.session_id` pointing at a real session) is the application's job now, not the database's. Tested at the repository layer, not via DB constraints.
-- No migrations — table *shape* is whatever Terraform creates (key schema only); *item* shape lives entirely in the Pydantic schemas and repository code, versioned the same as any other code change. There is no `alembic upgrade head` step anymore.
+- No foreign keys — DynamoDB doesn't enforce them. Referential integrity (e.g. a `workout_entries.session_id` pointing at a real session) is the application's job now: the routers check the references that matter.
+- No migrations — table *shape* is whatever Terraform creates (key schema only); *item* shape lives entirely in the Pydantic models and repository code, versioned the same as any other code change. There is no `alembic upgrade head` step anymore.
 
 ## Designed for, not built yet: AI-generated/adjusted plans
 
-Same intent as before (`block_templates.source`/`status`/`parent_template_id` exist so a future "AI proposes a plan adjustment" feature has somewhere to land a draft for review) — unaffected by the DynamoDB move, just carried over as item attributes instead of columns.
+`block_templates` has `source`, `status` and `parent_template_id` so a future "AI proposes a plan change" feature can save a draft for review. Nothing uses them yet.

@@ -8,7 +8,7 @@ variable "bucket_suffix" {
 }
 
 variable "allowed_origins" {
-  description = "Origins allowed to presigned-PUT audio uploads (e.g. the deployed PWA's CloudFront URL, plus http://localhost:5173 for dev)."
+  description = "Origins allowed to presigned-PUT audio uploads (e.g. the deployed PWA's URL, plus http://localhost:5173 for dev)."
   type        = list(string)
 }
 

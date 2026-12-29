@@ -1,7 +1,7 @@
 """
 workout_entries: PK user_id, SK date_sk = "<date>#<entry_id>".
 GSI exercise-index (user_id, exercise_sk = "<exercise>#<date>#<entry_id>")
-serves "progression over time for one exercise" — the Dashboard query.
+serves "progression over time for one exercise" — no screen uses it yet.
 """
 
 import uuid

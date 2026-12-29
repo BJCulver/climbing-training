@@ -1,5 +1,7 @@
 # 0007 — Generic JSONB fields over the spreadsheet's column shape
 
+**Status:** still in effect. Since 0009 these are nested DynamoDB attributes, not JSONB columns.
+
 **Context:** The data model's concepts were proved out in a Google Sheet first. Porting it to Postgres raised the question of whether to copy the Sheet's exact columns or redesign where the Sheet's shape was actually a spreadsheet-specific workaround rather than a real design choice.
 
 **Decision:** Keep the concepts (cycles, block templates, schedule, sessions, tests — all generic by construction already), but replace two column sets that only existed because Sheets can't represent variable-shaped data: `workout_entries`'s `Value1/Unit1/Value2/Unit2` becomes a `metrics` JSONB column, and `block_template_weeks`'s fixed `Session A/B/C/Fingerboard/Prehab` columns become a `prescription` JSONB column holding a variable-length list of session objects.

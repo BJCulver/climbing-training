@@ -12,6 +12,8 @@ A personal climbing log and training plan: React PWA (`web/`), FastAPI on Lambda
 ## Making changes
 
 - It was built fast (see the README), so check docs against the code and fix whichever is wrong.
+- Update docs in the same pull request as the change: system or data flow in `README.md` (diagram) and `docs/architecture.md`; tables and fields in `docs/data-model.md`; setup, deploys and operations in `docs/runbook.md`; commands and layout in `api/README.md` and `web/README.md`.
+- Keep `README.md` short; put detail in `docs/` and link to it.
 - Work on a branch and open a small pull request that says what was verified and what wasn't.
 - Record a decision that's costly to reverse as a new file in `docs/decisions/`; mark the one it replaces.
 - Colors come from the variables in `web/src/index.css`, so light and dark mode both stay readable.

@@ -1,52 +1,68 @@
 # Architecture
 
-Mobile-first PWA → AWS (API Gateway + Lambda + DynamoDB), with an async voice-memo → Transcribe → Claude pipeline for AI-assisted session logging. No VPC — see `docs/decisions/0009-dynamodb-over-rds-postgres.md` for why: removing RDS removed the only thing that needed private networking in the first place.
+A web app on Cloudflare talks to an API on AWS Lambda, which stores everything in DynamoDB. Voice notes go through a separate background pipeline. The container diagram ([C4](https://c4model.com) level 2) is in the [README](../README.md#how-it-works). There's no private network (VPC), because nothing needs one ([0009](decisions/0009-dynamodb-over-rds-postgres.md)).
+
+## Signing in
+
+The app uses Cognito's hosted sign-in page (OAuth2 authorization code with PKCE), so it holds no client secret. API Gateway checks the resulting token on every request. The API then finds the user from the token's verified claims and creates their record on first use; no route accepts a user ID from the client.
+
+Accounts are created by hand. A user marked `read_only` (the public guest account) is refused anything but reads, in `api/app/auth.py`.
+
+## Logging by form
+
+The app sends the session to the API, which writes it to DynamoDB. No AI is involved.
+
+## Logging by typed note
+
+The backend calls Claude while the app waits, saves the draft and returns it. If Claude fails, the text is still saved for the user to fill in.
+
+## Logging by voice note
+
+Transcription can outlast an API request, so this runs in the background:
 
 ```mermaid
-flowchart LR
-  subgraph Client
-    PWA["React PWA (phone browser)"]
-  end
+sequenceDiagram
+  actor User as Climber
+  participant App as Web app
+  participant API as Backend
+  participant S3 as File storage (S3)
+  participant Start as Start function
+  participant T as Transcribe
+  participant Extract as Extract function
+  participant C as Claude
+  participant DB as Database (DynamoDB)
 
-  Cloudflare["Cloudflare: static site"] -->|"HTTPS"| PWA
-
-  subgraph AWS
-    PWA -->|"OAuth2/PKCE"| Cognito["Cognito User Pool"]
-    PWA -->|"HTTPS API calls"| APIGW["API Gateway (HTTP API)"]
-    APIGW --> Lambda["Lambda: FastAPI via Mangum"]
-    Lambda --> DDB[("DynamoDB (8 tables, on-demand)")]
-
-    PWA -->|"presigned PUT"| S3Audio["S3: audio uploads"]
-    S3Audio -->|"S3 event"| LambdaStart["Lambda: start Transcribe job"]
-    LambdaStart --> Transcribe["Amazon Transcribe"]
-    Transcribe -->|"job-complete event"| EventBridge
-    EventBridge --> LambdaExtract["Lambda: extraction"]
-    LambdaExtract --> DDB
-  end
-
-  LambdaExtract --> Claude["Claude (Anthropic API)"]
-  Lambda -->|"typed notes"| Claude
+  User->>App: record a voice note
+  App->>API: ask for an upload link
+  API-->>App: presigned URL
+  App->>S3: upload audio
+  S3--)Start: audio uploaded
+  Start->>DB: save session (transcribing)
+  Start->>T: start job
+  T->>S3: save transcript
+  T--)Extract: job finished (via EventBridge)
+  Extract->>S3: read transcript
+  Extract->>C: transcript + the user's session types
+  C-->>Extract: structured session
+  Extract->>DB: save draft (ready_for_review)
+  User->>App: open the Review page
+  App->>API: load drafts
+  User->>App: check and confirm
 ```
 
-A rendered HTML copy of this diagram (via mermaid.js, no local toolchain needed) lives at `docs/architecture.html` — open it directly in a browser if GitHub's inline mermaid rendering isn't available.
+Dashed arrows with open heads are events; the others are requests and their replies.
 
-## Flows
+- The audio goes straight to S3, so it avoids the API's size limits and doesn't tie up the backend.
+- S3 starts the next step, so nothing is lost if the app closes right after uploading. Only files under `uploads/` count; transcripts share the bucket and would otherwise start a new job each.
+- Transcribe reports failures as well as successes, so a failed job doesn't leave a draft stuck at "transcribing".
+- The transcription job is named after the session, so the second Lambda knows which draft to fill in.
+- Claude's answer must match a fixed schema and use only the user's own session types. If it doesn't, or Claude can't be reached, the draft becomes `extraction_failed`: the text is kept and the user fills in the rest.
+- Drafts don't count toward the plan until confirmed on the Review page.
 
-### Auth
-The PWA uses Cognito's Hosted UI via the OAuth2 Authorization Code + PKCE flow (the standard, secure pattern for a public client like a browser app — no client secret lives in the frontend). The resulting JWT is sent as a bearer token on every API Gateway request; API Gateway validates it against the Cognito User Pool, and the API looks up the user from its verified claims.
+## Calling Claude
 
-### Logging (manual, text)
-PWA → API Gateway → Lambda (FastAPI) → DynamoDB. A `sessions` item (and, optionally, `workout_entries` items) is written directly — no AI involved. This is the baseline path and works even before the AI pipeline exists.
+Only `api/app/services/claude.py` calls Claude. The Lambdas hold no API key: AWS signs a short-lived token naming the function's role, and Anthropic exchanges it for temporary access ([0011](decisions/0011-anthropic-api-over-bedrock.md)).
 
-### Logging (voice memo, AI-assisted)
-This is asynchronous — a Transcribe job takes real wall-clock time, so this is not a single request/response:
+## Limits on cost
 
-1. PWA asks the API for a presigned S3 PUT URL, then uploads the audio file directly to S3 (keeps large files off the Lambda request path).
-2. The S3 upload event triggers a Lambda that starts an Amazon Transcribe job and writes a `sessions` item with `ai_status = "transcribing"`.
-3. Transcribe's job-completion event (via EventBridge) triggers a Lambda that fetches the transcript and calls **Claude** (Anthropic's API, see `docs/decisions/0011-anthropic-api-over-bedrock.md`), extracting session_type/duration/effort/pain/exercises into the `sessions`/`workout_entries` shape. Sets `ai_status = "ready_for_review"`.
-4. The PWA's **Review** page shows the AI's draft next to the raw transcript. Nothing is treated as ground truth until confirmed/edited there — training data accuracy matters more than saving a tap.
-5. A typed (non-audio) note skips straight to step 3 — no Transcribe needed, just the extraction call.
-
-## Why these choices
-
-See `docs/decisions/` for the individual ADRs. Short version: PWA over native (reuses existing web skills, Capacitor is the escape hatch if app-store distribution is ever wanted), Terraform over CDK (deliberate upskilling, even though CDK is the more familiar tool), Python backend (plays to existing strength), **DynamoDB over RDS Postgres** (0009 — RDS-in-a-VPC was estimated at ~$60/month sitting idle for a single-user app; DynamoDB on-demand costs ~$0 idle), and a schema kept free of the originating spreadsheet's column-shaped workarounds (nested attributes where the data is genuinely variable-shaped, e.g. `workout_entries.metrics` and `block_templates.weeks[].prescription`).
+API Gateway limits request rates, accounts are invite-only, and nothing runs when idle.

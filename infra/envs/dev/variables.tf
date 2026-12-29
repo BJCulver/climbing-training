@@ -48,7 +48,7 @@ variable "web_origin" {
 }
 
 variable "enable_cdn" {
-  description = "Create the CloudFront distribution for the web app. Requires a CloudFront-verified AWS account."
+  description = "Host the web app on CloudFront instead of Cloudflare. Off by default; requires a CloudFront-verified AWS account."
   type        = bool
   default     = false
 }
