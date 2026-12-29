@@ -10,6 +10,25 @@ resource "aws_sns_topic" "alerts" {
   name = "${var.name_prefix}-alerts"
 }
 
+data "aws_caller_identity" "current" {}
+
+# CloudWatch for the alarms below, Budgets for the spending alert in
+# infra/account. Only from this AWS account.
+resource "aws_sns_topic_policy" "alerts" {
+  arn = aws_sns_topic.alerts.arn
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "SendAlerts"
+      Effect    = "Allow"
+      Principal = { Service = ["cloudwatch.amazonaws.com", "budgets.amazonaws.com"] }
+      Action    = "sns:Publish"
+      Resource  = aws_sns_topic.alerts.arn
+      Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+    }]
+  })
+}
+
 # Everything the functions log. The web app's errors arrive in the API's.
 resource "aws_cloudwatch_log_group" "functions" {
   for_each = merge({ api = var.api_function_name }, var.background_function_names)
