@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { AlsoDidPicker } from '../components/TypePicker'
 import { MeasurementForm } from '../components/MeasurementForm'
 import {
-  ApiError,
   createFromNote,
   createSession,
   listSessions,
@@ -12,16 +11,14 @@ import {
 } from '../lib/api'
 import { localDate } from '../lib/constants'
 import { VoiceRecorder } from '../lib/recorder'
+import { failure } from '../lib/report'
 import { pickableTypes, typeLabel, useSessionTypes } from '../lib/sessionTypes'
-
-/** The API's own explanation when it gave one. */
-const detailOr = (e: unknown, fallback: string) => (e instanceof ApiError && e.detail) || fallback
 
 export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   const [sessions, setSessions] = useState<Session[]>([])
   // Local date, not toISOString() (UTC) — an evening session would default to tomorrow.
   const [date, setDate] = useState(localDate)
-  const { types } = useSessionTypes()
+  const { types, error: typesError } = useSessionTypes()
   const options = pickableTypes(types)
   // Until one is picked, the first in the list — which can change once the list loads.
   const [pickedType, setSessionType] = useState<SessionType | null>(null)
@@ -33,22 +30,24 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   const [notes, setNotes] = useState('')
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [listFailed, setListFailed] = useState(false)
+  const [listError, setListError] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [noteStatus, setNoteStatus] = useState<'idle' | 'working' | 'drafted' | 'error'>('idle')
   const [noteError, setNoteError] = useState('')
-  const [uploadError, setUploadError] = useState('')
+  const [voiceError, setVoiceError] = useState('')
+  // Kept until it's uploaded: a failed upload mustn't cost the recording.
+  const [recording, setRecording] = useState<Blob | null>(null)
   const [recorder, setRecorder] = useState<VoiceRecorder | null>(null)
   const [recordingStatus, setRecordingStatus] = useState<
-    'idle' | 'recording' | 'uploading' | 'uploaded' | 'error' | 'blocked'
+    'idle' | 'recording' | 'uploading' | 'uploaded' | 'error'
   >('idle')
 
   async function refresh() {
     try {
       setSessions(await listSessions())
-      setListFailed(false)
-    } catch {
-      setListFailed(true)
+      setListError(null)
+    } catch (e) {
+      setListError(failure('load recent sessions', e))
     }
   }
 
@@ -72,7 +71,7 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
       })
     } catch (e) {
       // The form keeps its values, so trying again is one tap.
-      setSaveError(`Not saved. ${detailOr(e, 'Check your connection and try again.')}`)
+      setSaveError(`Not saved. ${failure('save session', e)}`)
       setSaveStatus('idle')
       return
     }
@@ -94,31 +93,47 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
       setNoteStatus('drafted')
       onDraftCreated?.()
     } catch (e) {
-      setNoteError(detailOr(e, "Couldn't process the note — try again."))
+      setNoteError(`No draft made. ${failure('read note', e)}`)
       setNoteStatus('error')
+    }
+  }
+
+  async function upload(audio: Blob) {
+    setRecordingStatus('uploading')
+    try {
+      await uploadAudio(audio, date)
+      setRecording(null)
+      setRecordingStatus('uploaded')
+    } catch (e) {
+      setVoiceError(`Not uploaded. ${failure('upload voice note', e)}`)
+      setRecordingStatus('error')
     }
   }
 
   async function handleRecordToggle() {
     if (recordingStatus === 'recording' && recorder) {
-      setRecordingStatus('uploading')
+      let audio: Blob
       try {
-        await uploadAudio(await recorder.stop(), date)
-        setRecordingStatus('uploaded')
+        audio = await recorder.stop()
       } catch (e) {
-        setUploadError(detailOr(e, 'Upload failed — try again.'))
+        setVoiceError(failure('stop recording', e))
         setRecordingStatus('error')
+        return
       }
+      setRecording(audio)
+      await upload(audio)
       return
     }
 
     const newRecorder = new VoiceRecorder()
     try {
       await newRecorder.start()
-    } catch {
-      setRecordingStatus('blocked')
+    } catch (e) {
+      setVoiceError(failure('start recording', e))
+      setRecordingStatus('error')
       return
     }
+    setRecording(null)
     setRecorder(newRecorder)
     setRecordingStatus('recording')
   }
@@ -126,6 +141,9 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
   return (
     <main>
       <h1>Log a session</h1>
+      {typesError && (
+        <p role="alert">Couldn't load your session types, so this shows the standard ones. {typesError}</p>
+      )}
 
       <form onSubmit={handleSubmit} aria-label="Log a session">
         <label>
@@ -199,17 +217,19 @@ export function LogPage({ onDraftCreated }: { onDraftCreated?: () => void }) {
         {recordingStatus === 'uploaded' && (
           <p>Uploaded — it'll appear in Review once it's transcribed.</p>
         )}
-        {recordingStatus === 'blocked' && (
-          <p role="alert">Couldn't use the microphone. Allow it for this app, then try again.</p>
+        {recordingStatus === 'error' && <p role="alert">{voiceError}</p>}
+        {recordingStatus === 'error' && recording && (
+          <button type="button" onClick={() => upload(recording)}>
+            Upload it again
+          </button>
         )}
-        {recordingStatus === 'error' && <p role="alert">{uploadError}</p>}
       </section>
 
       <MeasurementForm />
 
       <section>
         <h2>Recent sessions</h2>
-        {listFailed && <p>Couldn't load recent sessions.</p>}
+        {listError && <p>Couldn't load recent sessions. {listError}</p>}
         <ul>
           {sessions.map((session) => (
             <li key={session.session_id}>

@@ -15,6 +15,7 @@ import { AgGridReact } from 'ag-grid-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getAllWeeks, updateTarget, type WeekPlan } from '../lib/api'
 import { localDate } from '../lib/constants'
+import { failure } from '../lib/report'
 import {
   buildRows,
   cellDisplay,
@@ -59,7 +60,7 @@ export function PlanPage() {
   const load = useCallback(() => {
     getAllWeeks(localDate())
       .then(setWeeks)
-      .catch((e: Error) => setMessage(`Couldn't load the plan: ${e.message}`))
+      .catch((e) => setMessage(`Couldn't load the plan. ${failure('load plan', e)}`))
   }, [])
 
   useEffect(load, [load])
@@ -119,7 +120,7 @@ export function PlanPage() {
       )
       load()
     } catch (e) {
-      setMessage(`Couldn't save: ${(e as Error).message}`)
+      setMessage(`Not saved. ${failure('save plan target', e)}`)
     }
   }
 

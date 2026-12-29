@@ -125,7 +125,7 @@ describe('PlanPage', () => {
     const editor = await screen.findByRole('textbox')
     await user.clear(editor)
     await user.type(editor, '3{Enter}')
-    expect(await screen.findByRole('status')).toHaveTextContent(/couldn't save.*422/i)
+    expect(await screen.findByRole('status')).toHaveTextContent(/not saved/i)
   })
 
   it('shows load errors', async () => {

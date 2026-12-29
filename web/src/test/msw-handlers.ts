@@ -78,6 +78,7 @@ const pastWeek: WeekPlan = {
 }
 
 export const handlers = [
+  http.post(`${API_BASE_URL}/client-errors`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${API_BASE_URL}/me`, () => HttpResponse.json({ read_only: false })),
   http.get(`${API_BASE_URL}/session-types`, () => HttpResponse.json(DEFAULT_SESSION_TYPES)),
   http.get(`${API_BASE_URL}/sessions`, ({ request }) => {

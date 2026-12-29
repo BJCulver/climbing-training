@@ -59,6 +59,13 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_rate_limit  = 20 # requests per second, sustained
     throttling_burst_limit = 50
   }
+
+  # Each call writes to the log, and the guest login is public.
+  route_settings {
+    route_key              = aws_apigatewayv2_route.client_errors.route_key
+    throttling_rate_limit  = 1
+    throttling_burst_limit = 5
+  }
 }
 
 resource "aws_apigatewayv2_integration" "lambda" {
@@ -88,6 +95,16 @@ resource "aws_apigatewayv2_route" "proxy" {
   for_each  = toset(["GET", "POST", "PUT", "PATCH", "DELETE"])
   api_id    = aws_apigatewayv2_api.this.id
   route_key = "${each.key} /{proxy+}"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+# Same as the POST route above; separate only so it can have its own limit.
+resource "aws_apigatewayv2_route" "client_errors" {
+  api_id    = aws_apigatewayv2_api.this.id
+  route_key = "POST /client-errors"
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 
   authorization_type = "JWT"

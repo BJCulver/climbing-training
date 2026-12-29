@@ -8,6 +8,8 @@ import {
   logout,
   type AuthConfig,
 } from './lib/auth'
+import { describe, failure, reportError } from './lib/report'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { SessionTypesProvider } from './components/SessionTypesProvider'
 import { LogPage } from './pages/LogPage'
 import { ReviewPage } from './pages/ReviewPage'
@@ -16,45 +18,76 @@ import { SettingsPage } from './pages/SettingsPage'
 import { TestsPage } from './pages/TestsPage'
 import { ThisWeekPage } from './pages/ThisWeekPage'
 
-type AuthState = { status: 'loading' } | { status: 'signed-out'; error?: string } | { status: 'signed-in' }
+type AuthState =
+  | { status: 'loading' }
+  | { status: 'signed-out'; error?: string }
+  // Still signed in, but the sign-in service couldn't be reached to renew it.
+  | { status: 'unconfirmed'; error: string }
+  | { status: 'signed-in' }
 
 export default function App({ config: configProp }: { config?: AuthConfig }) {
   // Resolved once: a fresh object per render would re-run the auth effect forever.
   const [config] = useState(() => configProp ?? configFromEnv())
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' })
 
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     let cancelled = false
     async function resolveAuth() {
-      try {
-        if (window.location.pathname === '/callback') {
+      if (window.location.pathname === '/callback') {
+        try {
           await completeLogin(config, window.location.href)
+        } catch (error) {
+          reportError('finish signing in', error)
+          if (!cancelled) setAuth({ status: 'signed-out', error: describe(error) })
+          return
+        } finally {
           window.history.replaceState(null, '', '/')
         }
+      }
+      try {
         const token = await getAccessToken(config)
         setTokenSource(() => getAccessToken(config))
         if (!cancelled) setAuth(token ? { status: 'signed-in' } : { status: 'signed-out' })
       } catch (error) {
-        window.history.replaceState(null, '', '/')
-        if (!cancelled) setAuth({ status: 'signed-out', error: (error as Error).message })
+        if (!cancelled) setAuth({ status: 'unconfirmed', error: failure('renew sign-in', error) })
       }
     }
     resolveAuth()
     return () => {
       cancelled = true
     }
-  }, [config])
+  }, [config, attempt])
+
+  function signIn() {
+    login(config).catch((error) =>
+      setAuth({ status: 'signed-out', error: failure('start signing in', error) }),
+    )
+  }
 
   if (auth.status === 'loading') {
     return <p>Loading…</p>
+  }
+
+  if (auth.status === 'unconfirmed') {
+    return (
+      <main>
+        <h1>Climbing Training</h1>
+        <p role="alert">You're still signed in, but the app couldn't start. {auth.error}</p>
+        <button type="button" className="primary" onClick={() => setAttempt(attempt + 1)}>
+          Try again
+        </button>
+      </main>
+    )
   }
 
   if (auth.status === 'signed-out') {
     return (
       <main>
         <h1>Climbing Training</h1>
-        {auth.error && <p role="alert">Sign-in failed: {auth.error}</p>}
-        <button type="button" className="primary" onClick={() => login(config)}>
+        {auth.error && <p role="alert">Sign-in failed. {auth.error}</p>}
+        <button type="button" className="primary" onClick={signIn}>
           Sign in
         </button>
       </main>
@@ -86,14 +119,14 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
   const refreshDraftCount = () => {
     listDrafts()
       .then((d) => setDraftCount(d.length))
-      .catch(() => {})
+      .catch((e) => reportError('count drafts', e)) // only a badge; Review shows its own error
   }
   useEffect(refreshDraftCount, [])
   useEffect(() => {
     // Only a heads-up: the API is what refuses changes.
     getMe()
       .then((me) => setReadOnly(me.read_only))
-      .catch(() => {})
+      .catch((e) => reportError('check account', e))
   }, [])
 
   const tabs: [Tab, string, number?][] = [
@@ -142,17 +175,20 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
           </button>
         ))}
       </nav>
-      {tab === 'week' && <ThisWeekPage />}
-      {tab === 'history' && <HistoryPage />}
-      {tab === 'plan' && (
-        <Suspense fallback={<p>Loading plan…</p>}>
-          <PlanPage />
-        </Suspense>
-      )}
-      {tab === 'log' && <LogPage onDraftCreated={refreshDraftCount} />}
-      {tab === 'review' && <ReviewPage onChange={refreshDraftCount} />}
-      {tab === 'tests' && <TestsPage />}
-      {tab === 'settings' && <SettingsPage />}
+      {/* Keyed by tab, so a broken screen doesn't take the others with it. */}
+      <ErrorBoundary key={tab} name={tab}>
+        {tab === 'week' && <ThisWeekPage />}
+        {tab === 'history' && <HistoryPage />}
+        {tab === 'plan' && (
+          <Suspense fallback={<p>Loading plan…</p>}>
+            <PlanPage />
+          </Suspense>
+        )}
+        {tab === 'log' && <LogPage onDraftCreated={refreshDraftCount} />}
+        {tab === 'review' && <ReviewPage onChange={refreshDraftCount} />}
+        {tab === 'tests' && <TestsPage />}
+        {tab === 'settings' && <SettingsPage />}
+      </ErrorBoundary>
     </>
   )
 }

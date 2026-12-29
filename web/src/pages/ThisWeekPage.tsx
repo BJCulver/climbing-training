@@ -8,6 +8,7 @@ import {
   type WeekStatus,
 } from '../lib/api'
 import { formatDay, formatRange, localDate } from '../lib/constants'
+import { failure } from '../lib/report'
 import { typeLabel, useSessionTypes } from '../lib/sessionTypes'
 
 const TARGET_STATUS_TEXT: Record<TargetStatus, string> = {
@@ -52,10 +53,10 @@ export function ThisWeekPage() {
         setHistory(past.filter((w) => w.week.week_start_date !== current?.week.week_start_date))
         if (current === null) setUpcoming(await getUpcomingWeek(today))
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e) => setError(failure('load this week', e)))
   }, [])
 
-  if (error) return <p role="alert">Couldn't load your plan: {error}</p>
+  if (error) return <p role="alert">Couldn't load your plan. {error}</p>
   if (week === undefined) return <p>Loading plan…</p>
 
   return (

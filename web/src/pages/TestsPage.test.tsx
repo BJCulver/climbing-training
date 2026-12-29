@@ -42,12 +42,13 @@ describe('TestsPage', () => {
     await waitFor(() => expect(screen.getByLabelText('Checkpoint')).toHaveValue('cp2'))
     await user.type(screen.getByLabelText(/^result \(/i), '1')
     await user.click(screen.getByRole('button', { name: 'Save result' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('422')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Something went wrong in the app.')
   })
 
   it('surfaces load errors', async () => {
     server.use(http.get(`${API_BASE_URL}/benchmarks/checkpoints`, () => HttpResponse.json({}, { status: 500 })))
     render(<TestsPage />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('500')
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your tests. The server had a problem.")
+    expect(screen.queryByText('No results yet.')).toBeNull()
   })
 })

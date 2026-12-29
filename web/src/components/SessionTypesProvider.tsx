@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { listSessionTypes } from '../lib/api'
+import { failure } from '../lib/report'
 import { DEFAULT_SESSION_TYPES, SessionTypesContext } from '../lib/sessionTypes'
 
 export function SessionTypesProvider({ children }: { children: ReactNode }) {
@@ -13,7 +14,7 @@ export function SessionTypesProvider({ children }: { children: ReactNode }) {
           setTypes(loaded)
           setError(null)
         })
-        .catch((e: Error) => setError(e.message)),
+        .catch((e) => setError(failure('load session types', e))),
     [],
   )
   useEffect(() => {

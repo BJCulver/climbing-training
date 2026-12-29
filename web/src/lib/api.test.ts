@@ -35,7 +35,7 @@ describe('api client', () => {
         HttpResponse.json({ message: 'Unauthorized' }, { status: 401 }),
       ),
     )
-    await expect(listSessions()).rejects.toThrow(/sign-in has expired/)
+    await expect(listSessions()).rejects.toMatchObject({ detail: expect.stringMatching(/sign-in has expired/) })
   })
 
   it('listSessions returns the parsed JSON array', async () => {

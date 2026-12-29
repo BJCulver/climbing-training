@@ -16,6 +16,10 @@ A personal climbing log and training plan: React PWA (`web/`), FastAPI on Lambda
 - Keep `README.md` short; put detail in `docs/` and link to it.
 - Work on a branch and open a small pull request that says what was verified and what wasn't.
 - Record a decision that's costly to reverse as a new file in `docs/decisions/`; mark the one it replaces.
+- Handle errors where something useful can be done about them, and let the rest fail loudly:
+  - API: name the exceptions you catch; never a bare `except` or `except Exception`. A failure that's caught and saved must still log a phrase an alarm counts (`infra/modules/alerts`).
+  - Web: no empty `catch`. Use `failure()` or `reportError()` from `web/src/lib/report.ts`, which pick a true message and send bugs to CloudWatch. Don't show raw error text, or blame the connection unless there was no answer.
+- Alarms, log groups and backups are defined in Terraform, never set by hand. The one exception is the alert email address, which stays out of this repo.
 - Colors come from the variables in `web/src/index.css`, so light and dark mode both stay readable.
 - Deploys go through the `deploy` workflow and wait for approval. New AWS resources and permission changes are applied from a computer instead. See `docs/runbook.md`.
 

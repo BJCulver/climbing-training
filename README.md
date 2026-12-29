@@ -88,7 +88,8 @@ More: [architecture](docs/architecture.md), including the voice-note sequence ·
 
 - API tests run against in-memory AWS, and web tests against a mocked API. CI enforces coverage on both.
 - Browser tests run the real app against the real API, with only AWS faked.
-- Every table can be restored to any moment in the last 35 days, and failures send an email.
+- Every table can be restored to any moment in the last 35 days.
+- Errors in the browser, the API and the background functions all go to CloudWatch, and each kind sends an email.
 - Deploys run from GitHub: plan, wait for approval, apply exactly that plan. No AWS keys are stored.
 
 More: [runbook](docs/runbook.md)

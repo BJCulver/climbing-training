@@ -93,9 +93,12 @@ Each function logs to CloudWatch in us-east-1:
 
 ```
 aws logs tail /aws/lambda/climbing-dev-api --since 1h               # the API, and typed notes
+aws logs tail /aws/lambda/climbing-dev-api --since 1h --filter-pattern '"Client error"'   # the web app
 aws logs tail /aws/lambda/climbing-dev-start-transcribe --since 1h  # a voice memo arriving
 aws logs tail /aws/lambda/climbing-dev-extract --since 1h           # its transcript being read
 ```
+
+Logs are kept for 90 days.
 
 ## Alerts
 
@@ -103,6 +106,7 @@ aws logs tail /aws/lambda/climbing-dev-extract --since 1h           # its transc
 
 - `api-failing`: the API answered with a server error.
 - `start-transcribe-failing`, `extract-failing`: a voice note's background step crashed or timed out.
+- `web-app-failing`: something broke in the web app, in someone's browser.
 - `drafts-failing`: a note couldn't be turned into a draft. The note is saved, but Claude, Transcribe or the sign-in to Claude needs a look.
 
 Each email says which log to read. Several failures within a few minutes send one email.

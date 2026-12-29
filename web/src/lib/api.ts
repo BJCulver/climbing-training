@@ -5,6 +5,8 @@
  * token, asked for on every call so an expired one gets renewed; locally the API can run with DEV_AUTH_USER_SUB instead.
  */
 
+import { ApiError, reach } from './errors'
+
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
 /** A key into the user's own list of session types (see lib/sessionTypes.ts). */
@@ -117,16 +119,6 @@ export function setTokenSource(source: TokenSource | null): void {
   getToken = source ?? (async () => null)
 }
 
-/** A failed call. `detail` is the API's own sentence for the user, when it sent one. */
-export class ApiError extends Error {
-  detail: string | null
-
-  constructor(message: string, detail: string | null) {
-    super(detail ?? message)
-    this.detail = detail
-  }
-}
-
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await send(path, init)
   return response.json() as Promise<T>
@@ -134,7 +126,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function send(path: string, init?: RequestInit): Promise<Response> {
   const token = await getToken()
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await reach(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -143,14 +135,19 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
     },
   })
   if (response.status === 401) {
-    const message = 'Your sign-in has expired. Reload the app to sign in again.'
-    throw new ApiError(message, message)
+    throw new ApiError(
+      `${path} failed: 401`,
+      401,
+      'Your sign-in has expired. Reload the app to sign in again.',
+    )
   }
   if (!response.ok) {
-    // Validation errors (422) send a list of problems instead of a sentence.
+    // Validation errors (422) send a list of problems instead of a sentence, and
+    // API Gateway's own errors may not be JSON.
     const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
     throw new ApiError(
       `${init?.method ?? 'GET'} ${path} failed: ${response.status}`,
+      response.status,
       typeof body?.detail === 'string' ? body.detail : null,
     )
   }
@@ -161,6 +158,15 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 
 export function getMe(): Promise<{ read_only: boolean }> {
   return request('/me')
+}
+
+/** Use reportError() in report.ts, which decides what's worth sending. */
+export async function sendClientError(body: {
+  where: string
+  message: string
+  stack: string
+}): Promise<void> {
+  await send('/client-errors', post(body))
 }
 
 export function createSession(body: SessionCreate): Promise<Session> {
@@ -189,7 +195,7 @@ export function presignUpload(contentType: string, sessionDate: string): Promise
 /** Uploads a recorded blob via the presigned URL. Returns the S3 key it landed at. */
 export async function uploadAudio(blob: Blob, sessionDate: string): Promise<string> {
   const { upload_url, s3_key } = await presignUpload(blob.type || 'audio/webm', sessionDate)
-  const putResponse = await fetch(upload_url, {
+  const putResponse = await reach(upload_url, {
     method: 'PUT',
     headers: { 'Content-Type': blob.type || 'audio/webm' },
     body: blob,

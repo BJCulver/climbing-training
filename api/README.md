@@ -54,7 +54,8 @@ app/
   session_types.py Default session types, and lookups into a user's own list
   repositories/    One module per table — each encodes its access pattern
   auth.py          Finds the signed-in user; stops read-only accounts from writing
-  routers/         sessions, session-types, workout-entries, schedule, plan, benchmarks, uploads, me
+  routers/         sessions, session-types, workout-entries, schedule, plan, benchmarks, uploads, me,
+                   client-errors (the web app's errors, for the log)
   services/
     adherence.py   Compares a week's sessions with its targets
     transcribe.py  Lambda: S3 upload -> start Transcribe job

@@ -63,6 +63,15 @@ Dashed arrows with open heads are events; the others are requests and their repl
 
 Only `api/app/services/claude.py` calls Claude. The Lambdas hold no API key: AWS signs a short-lived token naming the function's role, and Anthropic exchanges it for temporary access ([0011](decisions/0011-anthropic-api-over-bedrock.md)).
 
+## When something fails
+
+Everything is logged to CloudWatch, and `infra/modules/alerts` turns failures into emails ([runbook](runbook.md#alerts)).
+
+- **API and background functions** write to their own logs. A failure that's caught, such as Claude being down, still logs a phrase an alarm counts.
+- **Web app:** `web/src/lib/report.ts` sends bugs to `POST /client-errors`, which writes them to the API's log. That covers errors nothing caught and screens that couldn't be drawn. It leaves out being offline, refusals the API explained, and server errors, which have their own alarm.
+
+Reports need a sign-in, so errors before that only reach the browser's console. Guests can send them, so API Gateway limits them to about one a second.
+
 ## Limits on cost
 
 API Gateway limits request rates, accounts are invite-only, and nothing runs when idle.

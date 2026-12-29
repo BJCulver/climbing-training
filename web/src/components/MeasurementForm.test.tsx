@@ -58,7 +58,7 @@ describe('MeasurementForm', () => {
     const user = userEvent.setup()
     render(<MeasurementForm />)
     await user.click(screen.getByRole('button', { name: /save measurement/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't save/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. The server had a problem.')
   })
 
   it('lets the measurement date be changed', async () => {

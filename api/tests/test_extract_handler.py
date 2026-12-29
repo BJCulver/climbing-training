@@ -5,9 +5,7 @@ in test_extract_parsing.py.
 """
 
 import json
-import re
 from datetime import date
-from pathlib import Path
 
 import boto3
 import pytest
@@ -69,13 +67,9 @@ def _put_transcript(job_name: str, text: str) -> None:
 
 
 @pytest.fixture()
-def alerted(caplog):
-    """Fails the test unless a line was logged that the alarm in infra/modules/alerts counts."""
-    yield
-    terraform = (Path(__file__).parents[2] / "infra/modules/alerts/main.tf").read_text()
-    phrase = re.search(r'pattern\s*=\s*"\\"(.+?)\\""', terraform).group(1)
-    lines = [r.getMessage() for r in caplog.get_records("call") if r.levelname == "ERROR"]
-    assert any(phrase in line for line in lines), lines
+def alerted(logs_what_the_alarm_counts):
+    with logs_what_the_alarm_counts("drafts_failed"):
+        yield
 
 
 def test_handler_writes_extracted_session_and_workout_entries(monkeypatch, pending_session):

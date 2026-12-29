@@ -179,4 +179,51 @@ describe('App', () => {
     await screen.findByRole('button', { name: 'Review (1)' })
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
   })
+
+  it('stays signed in when the sign-in service is unreachable, and can try again', async () => {
+    localStorage.setItem(
+      'climbing.auth.tokens',
+      JSON.stringify({ accessToken: 'old', refreshToken: 'r', expiresAt: Date.now() - 1 }),
+    )
+    server.use(http.post(`${config.domain}/oauth2/token`, () => HttpResponse.error(), { once: true }))
+    render(<App config={config} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/still signed in.*connection/i)
+    expect(screen.queryByText(/sign-in failed/i)).toBeNull()
+
+    server.use(
+      http.post(`${config.domain}/oauth2/token`, () =>
+        HttpResponse.json({ access_token: 'new', expires_in: 3600 }),
+      ),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: /aerobic base/i })).toBeInTheDocument()
+  })
+
+  it('asks for a new sign-in when the saved one is unreadable', async () => {
+    localStorage.setItem('climbing.auth.tokens', '{oops')
+    render(<App config={config} />)
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeInTheDocument()
+    expect(localStorage.getItem('climbing.auth.tokens')).toBeNull()
+  })
+
+  it('keeps the other screens working, and reports it, when one breaks', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const sent: { where: string; message: string }[] = []
+    server.use(
+      http.get(`${API_BASE_URL}/sessions`, () => HttpResponse.json([{ date: '2027-01-06' }])),
+      http.post(`${API_BASE_URL}/client-errors`, async ({ request }) => {
+        sent.push((await request.json()) as (typeof sent)[number])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    signIn()
+    render(<App config={config} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'History' }))
+    expect(await screen.findByText(/this screen couldn't be shown/i)).toBeInTheDocument()
+    await vi.waitFor(() => expect(sent.map((e) => e.where)).toContain('drawing history'))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Week' }))
+    expect(await screen.findByRole('heading', { name: /aerobic base/i })).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
 })

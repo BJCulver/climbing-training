@@ -6,8 +6,11 @@ split, this is the same backend everywhere — no "passes here, hangs
 there" surprises.
 """
 
+import re
 import uuid
+from contextlib import contextmanager
 from datetime import date
+from pathlib import Path
 
 import boto3
 import pytest
@@ -114,3 +117,20 @@ def sample_schedule_week(sample_user) -> ScheduleWeek:
             label="Aerobic Base - Wk1",
         )
     )
+
+
+@pytest.fixture()
+def logs_what_the_alarm_counts(caplog):
+    """Checks that an error is logged with the phrase a metric filter in
+    infra/modules/alerts looks for, so the log line and its alarm can't drift apart."""
+    terraform = (Path(__file__).parents[2] / "infra/modules/alerts/main.tf").read_text()
+
+    @contextmanager
+    def check(metric_filter: str):
+        block = terraform.split(f'"aws_cloudwatch_log_metric_filter" "{metric_filter}"')[1]
+        phrase = re.search(r'pattern\s*=\s*"\\"(.+?)\\""', block).group(1)
+        yield
+        lines = [r.getMessage() for r in caplog.get_records("call") if r.levelname == "ERROR"]
+        assert any(phrase in line for line in lines), lines
+
+    return check

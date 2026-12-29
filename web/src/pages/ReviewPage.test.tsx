@@ -111,7 +111,7 @@ describe('ReviewPage', () => {
     const user = userEvent.setup()
     render(<ReviewPage />)
     await user.click(await screen.findByRole('button', { name: 'Confirm' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('409')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
   })
 
   it('shows discard errors', async () => {
@@ -121,7 +121,7 @@ describe('ReviewPage', () => {
     const user = userEvent.setup()
     render(<ReviewPage />)
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('500')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not discarded. The server had a problem.')
   })
 
   describe('never loses extracted measurements', () => {
@@ -173,5 +173,27 @@ describe('ReviewPage', () => {
     server.use(http.get(`${API_BASE_URL}/sessions`, () => new HttpResponse(null, { status: 500 })))
     render(<ReviewPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
+  })
+
+  it("points out measurements it can't read instead of dropping them", async () => {
+    let confirmed = false
+    server.use(
+      http.post(`${API_BASE_URL}/sessions/:id/confirm`, () => {
+        confirmed = true
+        return HttpResponse.json(sampleDraft)
+      }),
+    )
+    const user = userEvent.setup()
+    render(<ReviewPage />)
+    await user.type(await screen.findByLabelText(/metrics/i), '\n3 sets of 5')
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't read: 3 sets of 5")
+
+    await user.clear(screen.getByLabelText(/metrics/i))
+    await user.type(screen.getByLabelText(/metrics/i), 'reps=5')
+    await user.clear(screen.getByLabelText('Exercise'))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/needs an exercise name/)).toBeInTheDocument()
+    expect(confirmed).toBe(false)
   })
 })

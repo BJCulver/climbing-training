@@ -1,12 +1,21 @@
-# Emails when something breaks. Three kinds of alarm, because the app hides
-# most failures from Lambda's own error count: the API turns a crash into a
-# 500 response, and a failed AI draft is saved for the user to fill in.
+# The logs, and emails when something breaks. Several kinds of alarm, because
+# the app hides most failures from Lambda's own error count: the API turns a
+# crash into a 500 response, a failed AI draft is saved for the user to fill in,
+# and errors in the web app happen in the browser.
 #
 # The email address is subscribed by hand (docs/runbook.md), not here: this
 # repo is public, and so are its deploy logs.
 
 resource "aws_sns_topic" "alerts" {
   name = "${var.name_prefix}-alerts"
+}
+
+# Everything the functions log. The web app's errors arrive in the API's.
+resource "aws_cloudwatch_log_group" "functions" {
+  for_each = merge({ api = var.api_function_name }, var.background_function_names)
+
+  name              = "/aws/lambda/${each.value}"
+  retention_in_days = var.log_retention_days
 }
 
 locals {
@@ -50,12 +59,11 @@ resource "aws_cloudwatch_metric_alarm" "voice_notes_failing" {
 
 # Failures the code handles itself. api/app/services/extract.py starts each of
 # these log lines with "Draft failed"; a test there checks the two still match.
-# Lambda creates a function's log group the first time it runs.
 resource "aws_cloudwatch_log_metric_filter" "drafts_failed" {
-  for_each = toset([var.api_function_name, var.background_function_names["extract"]])
+  for_each = toset(["api", "extract"])
 
-  name           = "${each.value}-draft-failed"
-  log_group_name = "/aws/lambda/${each.value}"
+  name           = "${var.name_prefix}-${each.key}-draft-failed"
+  log_group_name = aws_cloudwatch_log_group.functions[each.key].name
   pattern        = "\"Draft failed\""
 
   metric_transformation {
@@ -72,6 +80,35 @@ resource "aws_cloudwatch_metric_alarm" "drafts_failing" {
 
   namespace           = var.name_prefix
   metric_name         = "DraftsFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+}
+
+# Errors in the web app, sent by web/src/lib/report.ts and logged by
+# api/app/routers/client_errors.py.
+resource "aws_cloudwatch_log_metric_filter" "client_errors" {
+  name           = "${var.name_prefix}-client-error"
+  log_group_name = aws_cloudwatch_log_group.functions["api"].name
+  pattern        = "\"Client error\""
+
+  metric_transformation {
+    namespace = var.name_prefix
+    name      = "ClientErrors"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "web_app_failing" {
+  alarm_name        = "${var.name_prefix}-web-app-failing"
+  alarm_description = "Something broke in the web app, in someone's browser. Search ${aws_cloudwatch_log_group.functions["api"].name} for \"Client error\"."
+  alarm_actions     = local.notify
+
+  namespace           = var.name_prefix
+  metric_name         = "ClientErrors"
   statistic           = "Sum"
   period              = 300
   evaluation_periods  = 1

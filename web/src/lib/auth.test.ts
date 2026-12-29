@@ -96,7 +96,7 @@ describe('completeLogin', () => {
 
     await expect(
       completeLogin(config, `${config.redirectUri}?code=c&state=forged`),
-    ).rejects.toThrow('state mismatch')
+    ).rejects.toThrow('This sign-in was started somewhere else')
     expect(tokenRequests).toHaveLength(0)
   })
 
@@ -120,7 +120,7 @@ describe('completeLogin', () => {
 
   it('rejects a callback with no pending login', async () => {
     await expect(completeLogin(config, `${config.redirectUri}?code=c&state=s`)).rejects.toThrow(
-      'Not a valid login callback',
+      'This sign-in link is no longer valid',
     )
   })
 

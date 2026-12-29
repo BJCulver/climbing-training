@@ -62,11 +62,11 @@ describe('LogPage', () => {
     expect(await screen.findByText(/uploaded/i)).toBeInTheDocument()
   })
 
-  it('shows an error if the audio upload fails', async () => {
+  it('keeps a recording whose upload failed, so it can be sent again', async () => {
     server.use(
-      http.post(`${API_BASE_URL}/uploads/presign`, () =>
-        HttpResponse.json({}, { status: 500 }),
-      ),
+      http.post(`${API_BASE_URL}/uploads/presign`, () => HttpResponse.json({}, { status: 500 }), {
+        once: true,
+      }),
     )
 
     const user = userEvent.setup()
@@ -76,7 +76,10 @@ describe('LogPage', () => {
     await user.click(screen.getByRole('button', { name: /record a voice note/i }))
     await user.click(await screen.findByRole('button', { name: /stop recording/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/upload failed/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not uploaded. The server had a problem.')
+    await user.click(screen.getByRole('button', { name: 'Upload it again' }))
+    expect(await screen.findByText(/it'll appear in Review/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload it again' })).toBeNull()
   })
 
   it('sends "also did" types with the session', async () => {
@@ -120,7 +123,7 @@ describe('LogPage', () => {
     await screen.findByText(/2027-01-06/)
     await user.type(screen.getByLabelText(/^note$/i), 'x')
     await user.click(screen.getByRole('button', { name: /turn into a draft/i }))
-    expect(await screen.findByText(/couldn't process the note/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no draft made\. the server had a problem/i)).toBeInTheDocument()
   })
 
   it('lists sessions with friendly labels and also-did types', async () => {
@@ -169,7 +172,7 @@ describe('LogPage', () => {
     const user = userEvent.setup()
     render(<LogPage />)
     await user.click(screen.getByRole('button', { name: /record a voice note/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/microphone/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/allow it for this app/i)
   })
 
   it('explains when the account is read-only', async () => {
@@ -187,5 +190,17 @@ describe('LogPage', () => {
     await user.click(screen.getByRole('button', { name: /turn into a draft/i }))
     await user.click(screen.getByRole('button', { name: /save measurement/i }))
     await waitFor(() => expect(screen.getAllByText(/read-only demo account/)).toHaveLength(3))
+  })
+
+  it('blames the connection only when there was no answer', async () => {
+    server.use(http.post(`${API_BASE_URL}/sessions`, () => HttpResponse.error()))
+    const user = userEvent.setup()
+    render(<LogPage />)
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/check your connection/i)
+
+    server.use(http.post(`${API_BASE_URL}/sessions`, () => HttpResponse.json({}, { status: 500 })))
+    await user.click(screen.getByRole('button', { name: /log session/i }))
+    expect(await screen.findByText(/server had a problem/i)).not.toHaveTextContent(/connection/i)
   })
 })
