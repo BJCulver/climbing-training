@@ -93,6 +93,16 @@ module "alerts" {
   }
 }
 
+module "guest_check" {
+  source = "../../modules/guest-check"
+  count  = var.web_origin == null ? 0 : 1 # needs a live site to visit
+
+  name_prefix      = var.name_prefix
+  bucket_suffix    = var.bucket_suffix
+  web_url          = var.web_origin
+  alerts_topic_arn = module.alerts.topic_arn
+}
+
 # Lambda made these log groups itself, before Terraform managed them. In a new
 # AWS account they won't exist yet: delete this block there.
 import {

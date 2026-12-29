@@ -24,6 +24,7 @@ End-to-end tests run the real app in Chrome against the real API, with AWS faked
 ```
 npm run e2e            # needs Chrome, and ../api/.venv set up (see ../api/README.md)
 npm run e2e -- --ui    # step through them
+npm run check:live     # sign in to the live site as the guest, as the scheduled check does
 ```
 
 They start their own servers on ports 8010 and 5183 with a fresh database, so they never touch your dev servers or a real AWS account. Everything else below is about the unit tests.

@@ -90,6 +90,7 @@ More: [architecture](docs/architecture.md), including the voice-note sequence ·
 - Browser tests run the real app against the real API, with only AWS faked.
 - Every table can be restored to any moment in the last 35 days.
 - Errors in the browser, the API and the background functions all go to CloudWatch, and each kind sends an email.
+- Every six hours a scheduled browser signs in as the guest, and checks the account is still read-only.
 - Deploys run from GitHub: plan, wait for approval, apply exactly that plan. No AWS keys are stored.
 
 More: [runbook](docs/runbook.md)

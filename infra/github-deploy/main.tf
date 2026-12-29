@@ -95,11 +95,13 @@ locals {
     {
       Sid    = "ReadAlertSetup"
       Effect = "Allow"
-      Action = ["sns:GetTopicAttributes", "sns:ListTagsForResource", "cloudwatch:ListTagsForResource", "logs:DescribeMetricFilters", "logs:ListTagsForResource", "logs:ListTagsLogGroup"]
+      Action = ["sns:GetTopicAttributes", "sns:ListTagsForResource", "cloudwatch:ListTagsForResource", "logs:DescribeMetricFilters", "logs:ListTagsForResource", "logs:ListTagsLogGroup", "synthetics:GetCanary", "synthetics:ListTagsForResource"]
       Resource = [
         "arn:aws:sns:${local.regional}:${local.name}-*",
         "arn:aws:cloudwatch:${local.regional}:alarm:${local.name}-*",
         "arn:aws:logs:${local.regional}:log-group:/aws/lambda/${local.name}-*",
+        "arn:aws:logs:${local.regional}:log-group:/aws/lambda/cwsyn-${local.name}-*",
+        "arn:aws:synthetics:${local.regional}:canary:${local.name}-*",
       ]
     },
     {
