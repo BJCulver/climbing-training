@@ -97,4 +97,33 @@ aws logs tail /aws/lambda/climbing-dev-start-transcribe --since 1h  # a voice me
 aws logs tail /aws/lambda/climbing-dev-extract --since 1h           # its transcript being read
 ```
 
-There are no alarms or table backups yet, so a failure is only noticed by using the app.
+## Alerts
+
+`infra/modules/alerts` sends an email when:
+
+- `api-failing`: the API answered with a server error.
+- `start-transcribe-failing`, `extract-failing`: a voice note's background step crashed or timed out.
+- `drafts-failing`: a note couldn't be turned into a draft. The note is saved, but Claude, Transcribe or the sign-in to Claude needs a look.
+
+Each email says which log to read. Several failures within a few minutes send one email.
+
+To get the emails, subscribe an address once, then click the link AWS sends. It's done by hand to keep the address out of this public repo:
+
+```
+aws sns subscribe --region us-east-1 --protocol email --notification-endpoint <address> \
+  --topic-arn "$(cd infra/envs/dev && terraform output -raw alerts_topic_arn)"
+```
+
+To test it: `aws cloudwatch set-alarm-state --region us-east-1 --alarm-name climbing-dev-drafts-failing --state-value ALARM --state-reason test`
+
+## Restoring data
+
+Every table can be restored to any second in the last 35 days, starting from when backups were turned on. A restore makes a **new** table and leaves the original alone:
+
+```
+aws dynamodb restore-table-to-point-in-time --region us-east-1 \
+  --source-table-name climbing-dev-sessions --target-table-name climbing-dev-sessions-restored \
+  --restore-date-time 2027-01-15T18:00:00Z
+```
+
+Check the restored table, copy the items you need back into the original, then delete the restored one.

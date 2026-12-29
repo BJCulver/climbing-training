@@ -1,6 +1,7 @@
 # 8 DynamoDB tables, all PAY_PER_REQUEST — $0 when idle. Key schemas
 # are chosen per access pattern; see docs/data-model.md for which
-# query each table/GSI exists to serve.
+# query each table/GSI exists to serve. Each can be restored to any moment
+# in the last 35 days (docs/runbook.md).
 
 resource "aws_dynamodb_table" "users" {
   name         = "${var.name_prefix}-users"
@@ -21,6 +22,10 @@ resource "aws_dynamodb_table" "users" {
     hash_key        = "cognito_sub"
     projection_type = "ALL"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "cycles" {
@@ -36,6 +41,10 @@ resource "aws_dynamodb_table" "cycles" {
   attribute {
     name = "cycle_id"
     type = "S"
+  }
+
+  point_in_time_recovery {
+    enabled = true
   }
 }
 
@@ -53,6 +62,10 @@ resource "aws_dynamodb_table" "block_templates" {
     name = "template_id"
     type = "S"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "schedule_weeks" {
@@ -68,6 +81,10 @@ resource "aws_dynamodb_table" "schedule_weeks" {
   attribute {
     name = "week_start_date"
     type = "S"
+  }
+
+  point_in_time_recovery {
+    enabled = true
   }
 }
 
@@ -97,6 +114,10 @@ resource "aws_dynamodb_table" "sessions" {
     range_key       = "date_sk"
     projection_type = "ALL"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "workout_entries" {
@@ -124,6 +145,10 @@ resource "aws_dynamodb_table" "workout_entries" {
     range_key       = "exercise_sk"
     projection_type = "ALL"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "test_checkpoints" {
@@ -140,6 +165,10 @@ resource "aws_dynamodb_table" "test_checkpoints" {
     name = "checkpoint_sk"
     type = "S"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "test_results" {
@@ -155,5 +184,9 @@ resource "aws_dynamodb_table" "test_results" {
   attribute {
     name = "result_sk"
     type = "S"
+  }
+
+  point_in_time_recovery {
+    enabled = true
   }
 }

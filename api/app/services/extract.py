@@ -30,6 +30,8 @@ from ..session_types import DEFAULT_SESSION_TYPES, types_for
 from .claude import ClaudeError, ask_claude
 from .transcribe import session_id_from_job_name
 
+# Every failure below logs "Draft failed", which is what sends the alert email
+# (infra/modules/alerts).
 logger = logging.getLogger(__name__)
 
 EXTRACTION_SYSTEM_PROMPT = """\
@@ -131,7 +133,7 @@ def draft_from_text(
         # credit, network): either way the user still has their text
         # and can fill the draft in by hand on the Review page — never leave
         # it stuck at "transcribing" or turn it into a 500.
-        logger.exception("Extraction failed for session %s", session.session_id)
+        logger.exception("Draft failed: couldn't read the note for session %s", session.session_id)
         session.ai_status = AiStatus.extraction_failed
         return sessions_repo.put(session)
 
@@ -167,10 +169,11 @@ def handler(event: dict, _context: Any) -> None:
 
     session = sessions_repo.get(session_id)
     if session is None:
-        logger.error("No session for job %s (session %s)", job_name, session_id)
+        logger.error("Draft failed: no session for job %s (session %s)", job_name, session_id)
         return
 
     if detail["TranscriptionJobStatus"] == "FAILED":
+        logger.error("Draft failed: transcription failed for session %s", session_id)
         session.ai_status = AiStatus.extraction_failed
         sessions_repo.put(session)
         return
@@ -188,7 +191,7 @@ def handler(event: dict, _context: Any) -> None:
         # Deterministic failure: mark it so the user can fill it in, rather
         # than raise (Lambda would retry the same failure) and leave the
         # draft stuck at "transcribing".
-        logger.exception("Couldn't read transcript for session %s", session_id)
+        logger.exception("Draft failed: couldn't fetch the transcript for session %s", session_id)
         session.ai_status = AiStatus.extraction_failed
         sessions_repo.put(session)
         return

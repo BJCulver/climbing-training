@@ -21,3 +21,7 @@ output "cognito_hosted_ui_domain" {
 output "table_names" {
   value = module.data.table_names
 }
+
+output "alerts_topic_arn" {
+  value = module.alerts.topic_arn
+}

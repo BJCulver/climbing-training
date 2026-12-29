@@ -5,7 +5,9 @@ in test_extract_parsing.py.
 """
 
 import json
+import re
 from datetime import date
+from pathlib import Path
 
 import boto3
 import pytest
@@ -66,6 +68,16 @@ def _put_transcript(job_name: str, text: str) -> None:
     )
 
 
+@pytest.fixture()
+def alerted(caplog):
+    """Fails the test unless a line was logged that the alarm in infra/modules/alerts counts."""
+    yield
+    terraform = (Path(__file__).parents[2] / "infra/modules/alerts/main.tf").read_text()
+    phrase = re.search(r'pattern\s*=\s*"\\"(.+?)\\""', terraform).group(1)
+    lines = [r.getMessage() for r in caplog.get_records("call") if r.levelname == "ERROR"]
+    assert any(phrase in line for line in lines), lines
+
+
 def test_handler_writes_extracted_session_and_workout_entries(monkeypatch, pending_session):
     job_name = job_name_for_session(pending_session.session_id)
     _put_transcript(job_name, "did limit boulders, felt an 8/10")
@@ -95,7 +107,7 @@ def test_handler_writes_extracted_session_and_workout_entries(monkeypatch, pendi
     ]
 
 
-def test_handler_marks_failed_job_without_asking_claude(monkeypatch, pending_session):
+def test_handler_marks_failed_job_without_asking_claude(monkeypatch, pending_session, alerted):
     def _fail_if_called(*_a, **_k):
         raise AssertionError("ask_claude should not be called for a FAILED job")
 
@@ -106,7 +118,7 @@ def test_handler_marks_failed_job_without_asking_claude(monkeypatch, pending_ses
     assert sessions_repo.get(pending_session.session_id).ai_status == AiStatus.extraction_failed
 
 
-def test_handler_marks_extraction_failed_on_bad_model_output(monkeypatch, pending_session):
+def test_handler_marks_extraction_failed_on_bad_model_output(monkeypatch, pending_session, alerted):
     job_name = job_name_for_session(pending_session.session_id)
     _put_transcript(job_name, "mumble mumble")
     monkeypatch.setattr(extract_module, "ask_claude", lambda *a, **k: "not json at all")
@@ -119,7 +131,7 @@ def test_handler_marks_extraction_failed_on_bad_model_output(monkeypatch, pendin
     assert workouts_repo.list_for_user(pending_session.user_id) == []
 
 
-def test_handler_ignores_event_for_unknown_session(monkeypatch):
+def test_handler_ignores_event_for_unknown_session(monkeypatch, alerted):
     monkeypatch.setattr(
         extract_module, "ask_claude", lambda *a, **k: pytest.fail("should not be called")
     )
@@ -128,7 +140,9 @@ def test_handler_ignores_event_for_unknown_session(monkeypatch):
     extract_module.handler(_event(job_name_for_session(uuid.uuid4())), None)  # no exception
 
 
-def test_claude_unavailable_marks_the_draft_failed_and_keeps_the_text(monkeypatch, pending_session):
+def test_claude_unavailable_marks_the_draft_failed_and_keeps_the_text(
+    monkeypatch, pending_session, alerted
+):
     """Never a crash: that would 500 a pasted note or strand a voice memo at "transcribing"."""
 
     def _down(**_k):
@@ -142,7 +156,7 @@ def test_claude_unavailable_marks_the_draft_failed_and_keeps_the_text(monkeypatc
     assert refreshed.raw_input_text == "easy ARC day"
 
 
-def test_missing_transcript_marks_draft_failed_instead_of_crashing(pending_session):
+def test_missing_transcript_marks_draft_failed_instead_of_crashing(pending_session, alerted):
     boto3.client("s3", region_name="us-east-1").create_bucket(Bucket=BUCKET)  # no transcript in it
     extract_module.handler(_event(job_name_for_session(pending_session.session_id)), None)
     assert sessions_repo.get(pending_session.session_id).ai_status == AiStatus.extraction_failed
