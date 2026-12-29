@@ -67,10 +67,31 @@ Only `api/app/services/claude.py` calls Claude. The Lambdas hold no API key: AWS
 
 Everything is logged to CloudWatch, and `infra/modules/alerts` turns failures into emails ([runbook](runbook.md#alerts)).
 
+```mermaid
+flowchart LR
+  app["<b>Web app</b><br/>Browser"]
+  backend["<b>Backend</b><br/>FastAPI on Lambda"]
+  functions["<b>Start and Extract</b><br/>Background functions"]
+  gateway["<b>API Gateway</b>"]
+  logs[("<b>Logs</b><br/>CloudWatch, 90 days")]
+  alarms["<b>Alarms</b><br/>CloudWatch"]
+  email["<b>Email</b><br/>SNS"]
+
+  app -->|"reports bugs"| backend
+  backend -->|"logs errors"| logs
+  functions -->|"log errors"| logs
+  logs -->|"counts bugs and failed drafts"| alarms
+  functions -->|"counts crashes and timeouts"| alarms
+  gateway -->|"counts server errors"| alarms
+  alarms -->|"notify"| email
+```
+
+Three sources feed the alarms because none sees everything: the backend turns a crash into an error response, so Lambda doesn't count it, and a failure that's caught shows up only in the logs.
+
 - **API and background functions** write to their own logs. A failure that's caught, such as Claude being down, still logs a phrase an alarm counts.
 - **Web app:** `web/src/lib/report.ts` sends bugs to `POST /client-errors`, which writes them to the API's log. That covers errors nothing caught and screens that couldn't be drawn. It leaves out being offline, refusals the API explained, and server errors, which have their own alarm.
 
-Reports need a sign-in, so errors before that only reach the browser's console. Guests can send them, so API Gateway limits them to about one a second.
+Reports need a sign-in, so errors before that only reach the browser's console ([0012](decisions/0012-own-error-endpoint-over-cloudwatch-rum.md)). Guests can send them, so API Gateway limits them to about one a second.
 
 ## Limits on cost
 

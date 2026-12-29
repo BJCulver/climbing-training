@@ -120,6 +120,9 @@ aws sns subscribe --region us-east-1 --protocol email --notification-endpoint <a
 
 To test it: `aws cloudwatch set-alarm-state --region us-east-1 --alarm-name climbing-dev-drafts-failing --state-value ALARM --state-reason test`
 
+- **Don't click the unsubscribe link** at the bottom of an alert email: one click turns the alerts off, with no warning here.
+- **To check who's signed up:** `aws sns list-subscriptions --region us-east-1`. A `SubscriptionArn` of `PendingConfirmation` means the link hasn't been clicked. The topic's own count can lag by a minute or so.
+
 ## Restoring data
 
 Every table can be restored to any second in the last 35 days, starting from when backups were turned on. A restore makes a **new** table and leaves the original alone:
