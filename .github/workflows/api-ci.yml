@@ -2,10 +2,10 @@ name: api-ci
 
 on:
   pull_request:
-    paths: ["api/**", "infra/modules/data/**", ".github/workflows/api-ci.yml"]
+    paths: ["api/**", "infra/modules/data/**", "infra/modules/alerts/**", ".github/workflows/api-ci.yml"]
   push:
     branches: [main]
-    paths: ["api/**", "infra/modules/data/**", ".github/workflows/api-ci.yml"]
+    paths: ["api/**", "infra/modules/data/**", "infra/modules/alerts/**", ".github/workflows/api-ci.yml"]
 
 jobs:
   test:

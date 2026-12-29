@@ -84,17 +84,17 @@ More: [architecture](docs/architecture.md), including the voice-note sequence ·
 
 [All decision records](docs/decisions/)
 
-## Testing and deploys
+## Testing and operations
 
 - API tests run against in-memory AWS, and web tests against a mocked API. CI enforces coverage on both.
 - Browser tests run the real app against the real API, with only AWS faked.
+- Every table can be restored to any moment in the last 35 days, and failures send an email.
 - Deploys run from GitHub: plan, wait for approval, apply exactly that plan. No AWS keys are stored.
 
 More: [runbook](docs/runbook.md)
 
 ## Known limits
 
-- No database backups or failure alerts yet.
 - Voice notes haven't been tried on a real phone.
 - Nothing measures how accurately Claude reads notes.
 

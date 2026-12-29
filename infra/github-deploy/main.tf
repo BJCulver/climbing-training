@@ -93,6 +93,22 @@ locals {
       Resource = "*"
     },
     {
+      Sid    = "ReadAlertSetup"
+      Effect = "Allow"
+      Action = ["sns:GetTopicAttributes", "sns:ListTagsForResource", "cloudwatch:ListTagsForResource", "logs:DescribeMetricFilters"]
+      Resource = [
+        "arn:aws:sns:${local.regional}:${local.name}-*",
+        "arn:aws:cloudwatch:${local.regional}:alarm:${local.name}-*",
+        "arn:aws:logs:${local.regional}:log-group:/aws/lambda/${local.name}-*",
+      ]
+    },
+    {
+      Sid      = "ReadAlarms"
+      Effect   = "Allow"
+      Action   = "cloudwatch:DescribeAlarms"
+      Resource = "*"
+    },
+    {
       Sid      = "FindState"
       Effect   = "Allow"
       Action   = "s3:ListBucket"

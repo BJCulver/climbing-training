@@ -80,3 +80,15 @@ module "pipeline" {
   audio_bucket_arn    = module.storage.audio_bucket_arn
   claude_env          = local.claude_env.voice
 }
+
+module "alerts" {
+  source = "../../modules/alerts"
+
+  name_prefix       = var.name_prefix
+  api_id            = module.api.api_id
+  api_function_name = module.api.lambda_function_name
+  background_function_names = {
+    start-transcribe = module.pipeline.start_transcribe_function_name
+    extract          = module.pipeline.extract_function_name
+  }
+}
