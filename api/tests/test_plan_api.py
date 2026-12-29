@@ -2,6 +2,9 @@
 
 import pytest
 
+from app import dynamo
+from app.dynamo import ConflictError
+from app.repositories import plans as plans_repo
 from scripts.seed_cycle_1 import seed
 
 
@@ -199,3 +202,49 @@ def test_editing_unknown_or_foreign_template_is_404(
         ).status_code
         == 404
     )
+
+
+def _set_target(client, template_id, session_type, count):
+    url = f"/plan/templates/{template_id}/weeks/1/targets/{session_type}"
+    return client.put(url, json={"count": count, "max_count": None})
+
+
+@pytest.fixture()
+def base_template(seeded, sample_user):
+    return plans_repo.find_template_by_name(sample_user.user_id, "Aerobic Base")
+
+
+def test_two_edits_at_once_are_both_kept(auth_client, base_template, monkeypatch):
+    real = plans_repo.get_template
+    calls = []
+
+    def edited_meanwhile(*args):
+        template = real(*args)
+        calls.append(1)
+        if len(calls) == 1:
+            assert _set_target(auth_client, args[1], "prehab", 6).status_code == 200
+        return template
+
+    monkeypatch.setattr(plans_repo, "get_template", edited_meanwhile)
+    response = _set_target(auth_client, base_template.template_id, "rope_day", 5)
+    assert response.status_code == 200
+
+    saved = real(base_template.user_id, base_template.template_id)
+    week = next(w for w in saved.weeks if w.week_number == 1)
+    counts = {t.session_type: t.count for t in week.prescription.targets}
+    assert (counts["prehab"], counts["rope_day"]) == (6, 5)
+
+
+def test_an_edit_that_keeps_losing_says_so(auth_client, base_template, monkeypatch):
+    def _always_beaten(_template):
+        raise ConflictError
+
+    monkeypatch.setattr(plans_repo, "replace_template", _always_beaten)
+    assert _set_target(auth_client, base_template.template_id, "prehab", 6).status_code == 409
+
+
+def test_a_template_saved_before_versions_can_be_edited(auth_client, base_template):
+    table = dynamo.table("block_templates")
+    key = {"user_id": str(base_template.user_id), "template_id": str(base_template.template_id)}
+    table.update_item(Key=key, UpdateExpression="REMOVE version")
+    assert _set_target(auth_client, base_template.template_id, "prehab", 6).status_code == 200

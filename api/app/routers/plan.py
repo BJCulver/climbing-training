@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from ..auth import current_user
 from ..domain import PlanTarget, Prescription, ScheduleWeek, Session, User
+from ..dynamo import ConflictError
 from ..repositories import plans as plans_repo
 from ..repositories import schedule as schedule_repo
 from ..repositories import sessions as sessions_repo
@@ -20,6 +21,8 @@ from ..session_types import require_known, types_for
 from ..services.adherence import WeekAdherence, compute_adherence
 
 router = APIRouter(prefix="/plan", tags=["plan"])
+
+EDIT_ATTEMPTS = 5
 
 
 def get_today(today: date | None = None) -> date:
@@ -144,29 +147,36 @@ def update_target(
     them — the grid says so. count 0 with no cap removes the target.
     """
     require_known(user, [session_type])
-    template = plans_repo.get_template(user.user_id, template_id)
-    week = (
-        next((w for w in template.weeks if w.week_number == week_number), None)
-        if template
-        else None
-    )
-    if week is None:
-        raise HTTPException(status_code=404, detail="Template week not found")
+    # Each edit rewrites the whole template, so if another edit lands in
+    # between, start again from what it saved.
+    for _ in range(EDIT_ATTEMPTS):
+        template = plans_repo.get_template(user.user_id, template_id)
+        week = (
+            next((w for w in template.weeks if w.week_number == week_number), None)
+            if template
+            else None
+        )
+        if week is None:
+            raise HTTPException(status_code=404, detail="Template week not found")
 
-    targets = week.prescription.targets
-    existing = next((t for t in targets if t.session_type == session_type), None)
-    others = [t for t in targets if t.session_type != session_type]
-    if body.count == 0 and body.max_count is None:
-        week.prescription.targets = others
-    else:
-        week.prescription.targets = [
-            *others,
-            PlanTarget(
-                session_type=session_type,
-                count=body.count,
-                max_count=body.max_count,
-                description=existing.description if existing else "",
-            ),
-        ]
-    plans_repo.put_template(template)
-    return week.prescription
+        targets = week.prescription.targets
+        existing = next((t for t in targets if t.session_type == session_type), None)
+        others = [t for t in targets if t.session_type != session_type]
+        if body.count == 0 and body.max_count is None:
+            week.prescription.targets = others
+        else:
+            week.prescription.targets = [
+                *others,
+                PlanTarget(
+                    session_type=session_type,
+                    count=body.count,
+                    max_count=body.max_count,
+                    description=existing.description if existing else "",
+                ),
+            ]
+        try:
+            plans_repo.replace_template(template)
+        except ConflictError:
+            continue
+        return week.prescription
+    raise HTTPException(status_code=409, detail="The plan is being changed elsewhere. Try again.")

@@ -5,6 +5,7 @@ in test_extract_parsing.py.
 """
 
 import json
+import uuid
 from datetime import date
 
 import boto3
@@ -125,13 +126,12 @@ def test_handler_marks_extraction_failed_on_bad_model_output(monkeypatch, pendin
     assert workouts_repo.list_for_user(pending_session.user_id) == []
 
 
-def test_handler_ignores_event_for_unknown_session(monkeypatch, alerted):
+def test_handler_ignores_event_for_a_discarded_session(monkeypatch, caplog):
     monkeypatch.setattr(
         extract_module, "ask_claude", lambda *a, **k: pytest.fail("should not be called")
     )
-    import uuid
-
     extract_module.handler(_event(job_name_for_session(uuid.uuid4())), None)  # no exception
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]  # so no alert email
 
 
 def test_claude_unavailable_marks_the_draft_failed_and_keeps_the_text(
@@ -175,3 +175,62 @@ def test_handler_uses_the_session_owners_types(monkeypatch, pending_session, sam
     refreshed = sessions_repo.get(pending_session.session_id)
     assert refreshed.ai_status == AiStatus.ready_for_review
     assert refreshed.session_type == "campus"
+
+
+def _extracts(monkeypatch, output: dict, meanwhile=lambda: None):
+    """Claude answers with `output`; `meanwhile` happens while it's thinking."""
+
+    def _fake(**_k):
+        meanwhile()
+        return json.dumps(output)
+
+    monkeypatch.setattr(extract_module, "ask_claude", _fake)
+
+
+ONE_ENTRY = {"effort": 3, "workout_entries": [{"exercise": "limit boulder"}]}
+
+
+def test_a_repeated_event_leaves_a_confirmed_session_alone(monkeypatch, pending_session):
+    """EventBridge can deliver twice, and the second can come after the user confirmed."""
+    job_name = job_name_for_session(pending_session.session_id)
+    _put_transcript(job_name, "did limit boulders")
+    _extracts(monkeypatch, ONE_ENTRY)
+    extract_module.handler(_event(job_name), None)
+    confirmed = sessions_repo.get(pending_session.session_id).model_copy(
+        update={"ai_status": AiStatus.confirmed, "effort": 9}
+    )
+    sessions_repo.put(confirmed)
+
+    _extracts(monkeypatch, ONE_ENTRY, meanwhile=lambda: pytest.fail("asked Claude again"))
+    extract_module.handler(_event(job_name), None)
+    extract_module.handler(_event(job_name, "FAILED"), None)
+
+    assert sessions_repo.get(pending_session.session_id) == confirmed
+    assert len(workouts_repo.list_for_user(pending_session.user_id)) == 1
+
+
+def test_two_events_at_once_save_the_measurements_once(monkeypatch, pending_session):
+    job_name = job_name_for_session(pending_session.session_id)
+    _put_transcript(job_name, "did limit boulders")
+
+    def second_event():
+        _extracts(monkeypatch, ONE_ENTRY)
+        extract_module.handler(_event(job_name), None)
+
+    _extracts(monkeypatch, ONE_ENTRY, meanwhile=second_event)
+    extract_module.handler(_event(job_name), None)
+
+    assert len(workouts_repo.list_for_user(pending_session.user_id)) == 1
+
+
+def test_a_draft_discarded_while_claude_reads_it_stays_gone(monkeypatch, pending_session):
+    job_name = job_name_for_session(pending_session.session_id)
+    _put_transcript(job_name, "did limit boulders")
+    _extracts(
+        monkeypatch, ONE_ENTRY, meanwhile=lambda: sessions_repo.delete(pending_session.session_id)
+    )
+
+    extract_module.handler(_event(job_name), None)
+
+    assert sessions_repo.get(pending_session.session_id) is None
+    assert workouts_repo.list_for_user(pending_session.user_id) == []

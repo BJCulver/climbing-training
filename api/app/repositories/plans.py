@@ -2,10 +2,10 @@
 
 import uuid
 
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 
 from ..domain import BlockTemplate, Cycle
-from ..dynamo import from_item, query_all, table, to_item
+from ..dynamo import ConflictError, from_item, query_all, table, to_item
 
 
 def put_cycle(cycle: Cycle) -> Cycle:
@@ -28,10 +28,26 @@ def put_template(template: BlockTemplate) -> BlockTemplate:
     return template
 
 
+def replace_template(template: BlockTemplate) -> BlockTemplate:
+    """Save an edit to a template read earlier. ConflictError if it has changed since."""
+    tbl = table("block_templates")
+    unchanged = Attr("version").eq(template.version)
+    if template.version == 0:  # saved before templates had versions
+        unchanged |= Attr("version").not_exists() & Attr("template_id").exists()
+    updated = template.model_copy(update={"version": template.version + 1})
+    try:
+        tbl.put_item(Item=to_item(updated), ConditionExpression=unchanged)
+    except tbl.meta.client.exceptions.ConditionalCheckFailedException as exc:
+        raise ConflictError from exc
+    return updated
+
+
 def get_template(user_id: uuid.UUID, template_id: uuid.UUID) -> BlockTemplate | None:
     item = (
         table("block_templates")
-        .get_item(Key={"user_id": str(user_id), "template_id": str(template_id)})
+        .get_item(
+            Key={"user_id": str(user_id), "template_id": str(template_id)}, ConsistentRead=True
+        )
         .get("Item")
     )
     return from_item(BlockTemplate, item) if item else None

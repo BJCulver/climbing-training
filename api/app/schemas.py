@@ -2,20 +2,31 @@
 
 import uuid
 from datetime import date
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .domain import AiStatus, CheckpointStatus, SessionTypeKey
 
+# A mistyped year would stretch the calendar to that year.
+Day = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 1, 1))]
+
+# Long enough for any training note, short enough that Claude can answer in time.
+MAX_NOTE_LENGTH = 20_000
+
 
 class SessionCreate(BaseModel):
-    date: date
+    date: Day
     session_type: SessionTypeKey | None = None
     extra_types: list[SessionTypeKey] = Field(default_factory=list)
     duration_min: int | None = Field(default=None, ge=0)
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)
     notes: str | None = None
+
+
+class SessionUpdate(SessionCreate):
+    """Every field of a logged session, replacing what was there."""
 
 
 class SessionRead(BaseModel):
@@ -36,7 +47,7 @@ class SessionRead(BaseModel):
 
 
 class WorkoutEntryCreate(BaseModel):
-    date: date
+    date: Day
     session_id: uuid.UUID | None = None
     exercise: str
     metrics: dict = Field(default_factory=dict)
@@ -74,7 +85,7 @@ class TestResultCreate(BaseModel):
     result: str | None = None
     unit: str | None = None
     notes: str | None = None
-    recorded_date: date | None = None
+    recorded_date: Day | None = None
 
 
 class TestResultRead(BaseModel):
@@ -103,7 +114,7 @@ class UploadUrlRequest(BaseModel):
     content_type: str = Field(default="audio/webm")
     # The session's date in the *client's* timezone. Lambda runs in UTC, so
     # defaulting to the server's today would log an evening session as tomorrow.
-    session_date: date | None = None
+    session_date: Day | None = None
 
 
 class UploadUrlResponse(BaseModel):
@@ -134,7 +145,8 @@ class ExtractedSession(BaseModel):
     effort: int | None = Field(default=None, ge=1, le=10)
     pain: int | None = Field(default=None, ge=0, le=10)
     notes: str | None = None
-    workout_entries: list[ExtractedWorkoutEntry] = Field(default_factory=list)
+    # Capped so a session and its measurements fit in one DynamoDB transaction.
+    workout_entries: list[ExtractedWorkoutEntry] = Field(default_factory=list, max_length=40)
 
 
 class SessionConfirm(ExtractedSession):
@@ -142,5 +154,5 @@ class SessionConfirm(ExtractedSession):
 
 
 class NoteCreate(BaseModel):
-    date: date
-    text: str = Field(min_length=1, max_length=5000)
+    date: Day
+    text: str = Field(min_length=1, max_length=MAX_NOTE_LENGTH)

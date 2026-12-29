@@ -9,12 +9,12 @@ Run `scripts/setup.sh` from the repo root first. Then, from here:
 ```
 cp .env.example .env              # set DEV_AUTH_USER_SUB to any UUID to act as that user
 docker run -p 8001:8000 amazon/dynamodb-local
-export AWS_ENDPOINT_URL_DYNAMODB=http://localhost:8001 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local
+export AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local   # DynamoDB Local takes any
 .venv/bin/python -m scripts.local_tables            # creates the 8 tables locally
 .venv/bin/uvicorn app.main:app --reload
 ```
 
-Without `AWS_ENDPOINT_URL_DYNAMODB`, the API and scripts use the live tables.
+`.env.example` sets `AWS_ENDPOINT_URL_DYNAMODB`, which sends everything to DynamoDB Local. Without it, the API and scripts use the live tables.
 
 ## Tests
 

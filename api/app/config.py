@@ -1,8 +1,7 @@
 """
 Settings, all from env vars. In Lambda, Terraform sets TABLE_<NAME> for
-each DynamoDB table (see infra/modules/data). Locally, point boto3 at
-DynamoDB Local with AWS_ENDPOINT_URL_DYNAMODB — boto3 honors that
-natively, no code path needed for it here.
+each DynamoDB table (see infra/modules/data). Locally, .env points at
+DynamoDB Local with AWS_ENDPOINT_URL_DYNAMODB.
 """
 
 from functools import lru_cache
@@ -14,6 +13,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     aws_region: str = "us-east-1"
+    # Read here because boto3 sees only real environment variables, not .env —
+    # without it, local work would quietly use the live tables.
+    aws_endpoint_url_dynamodb: str | None = None
 
     table_users: str = "climbing-dev-users"
     table_cycles: str = "climbing-dev-cycles"

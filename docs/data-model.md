@@ -23,7 +23,8 @@ DynamoDB, 8 tables, `PAY_PER_REQUEST` billing (see `docs/decisions/0009-dynamodb
   - `read_only`: true for the public guest account; the API refuses it anything but reads.
   - `session_types`: `[{key, label, abbr, tracked, archived}]`, the user's own list of session types, or null until they first edit it, meaning the defaults in `api/app/session_types.py`. Sessions and plan targets store the `key`, which never changes; `label` and `abbr` can. Untracked types are never called out as unplanned; archived ones are hidden from pickers and the AI but still render. See `docs/decisions/0010-user-defined-session-types.md`.
 - **cycles**: `user_id, cycle_id, label, start_date, end_date, notes`
-- **block_templates**: `user_id, template_id, name, source (hand_authored|ai_generated), status (active|proposed|archived), parent_template_id, weeks: [{week_number, prescription}]`
+- **block_templates**: `user_id, template_id, name, source (hand_authored|ai_generated), status (active|proposed|archived), parent_template_id, weeks: [{week_number, prescription}], version`
+  - `version` goes up with each edit. An edit saves only if it's unchanged since it was read, so two at once can't overwrite each other.
   - `prescription`: `{targets: [{session_type, count, max_count, description}], progression_rule, notes}`. A week is a set of **targets** — "this many sessions of this type, on whatever days suit" — deliberately with no day-of-week assignment. `max_count` is an optional cap worth flagging when exceeded (PE overtraining, anything in a deload). `api/app/services/adherence.py` compares a week's confirmed sessions against these to produce the "behind / missed / over cap / unplanned" callouts.
 - **schedule_weeks**: `user_id, week_start_date, week_end_date, cycle_id, block_template_id, week_number, label, notes`
 - **sessions**: `session_id, user_id, date, schedule_week_start, session_type, extra_types, duration_min, effort, pain, notes, raw_input_text, raw_input_audio_s3_key, ai_processed, ai_status`
@@ -31,7 +32,7 @@ DynamoDB, 8 tables, `PAY_PER_REQUEST` billing (see `docs/decisions/0009-dynamodb
 - **test_checkpoints**: `user_id, checkpoint_id, cycle_id, planned_date, checkpoint_label, status (planned|done)`
 - **test_results**: `user_id, result_id, checkpoint_id, test_name, result, unit, notes, recorded_date`
 
-Sessions count toward plan targets via `session_type` plus `extra_types` ("also did" — one gym visit often covers limit bouldering, fingerboard and prehab). AI drafts (`ai_status` transcribing / ready_for_review / extraction_failed) don't count until confirmed.
+Sessions count toward plan targets via `session_type` plus `extra_types` ("also did" — one gym visit often covers limit bouldering, fingerboard and prehab). AI drafts (`ai_status` transcribing / ready_for_review / extraction_failed) don't count until confirmed. A session is saved together with its measurements in one transaction, on condition that its `ai_status` is still what's expected.
 
 ## What changed vs. the RDS version
 

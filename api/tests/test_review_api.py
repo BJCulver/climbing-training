@@ -236,3 +236,55 @@ def test_claude_not_set_up_yields_a_failed_draft_not_a_500(auth_client):
     assert response.status_code == 201
     assert response.json()["ai_status"] == "extraction_failed"
     assert response.json()["raw_input_text"] == "ARC 30"
+
+
+def test_a_draft_still_transcribing_can_be_filled_in_by_hand(auth_client, sample_user):
+    stuck = sessions_repo.put(
+        Session(user_id=sample_user.user_id, date=date(2027, 1, 6), ai_status=AiStatus.transcribing)
+    )
+    response = auth_client.post(f"/sessions/{stuck.session_id}/confirm", json={"effort": 5})
+    assert response.status_code == 200
+    assert response.json()["ai_status"] == "confirmed"
+
+
+def test_two_confirms_at_once_save_the_measurements_once(auth_client, draft, monkeypatch):
+    url = f"/sessions/{draft.session_id}/confirm"
+    body = {"workout_entries": [{"exercise": "limit boulder"}]}
+    real = workouts_repo.list_for_session
+    other = []
+
+    def confirmed_meanwhile(*args):
+        entries = real(*args)
+        if not other:
+            other.append("started")
+            other.append(auth_client.post(url, json=body).status_code)
+        return entries
+
+    monkeypatch.setattr(workouts_repo, "list_for_session", confirmed_meanwhile)
+    response = auth_client.post(url, json=body)
+
+    assert (other[1], response.status_code) == (200, 409)
+    assert "already confirmed" in response.json()["detail"]
+    assert len(workouts_repo.list_for_user(draft.user_id)) == 1
+
+
+def test_a_note_is_saved_before_claude_is_asked(auth_client, sample_user, monkeypatch):
+    """The API has 29 seconds in all; if Claude takes longer, the text must already be safe."""
+
+    def _cut_off(**_k):
+        [saved] = sessions_repo.list_for_user(sample_user.user_id)
+        assert saved.raw_input_text == "easy ARC day"
+        return "{}"
+
+    monkeypatch.setattr(extract_module, "ask_claude", _cut_off)
+    note = {"date": "2027-01-06", "text": "easy ARC day"}
+    assert auth_client.post("/sessions/from-note", json=note).status_code == 201
+
+
+def test_long_notes_are_kept_whole(auth_client, fake_claude):
+    fake_claude("{}")
+    text = "a" * 20_000
+    response = auth_client.post("/sessions/from-note", json={"date": "2027-01-06", "text": text})
+    assert response.json()["raw_input_text"] == text
+    too_long = {"date": "2027-01-06", "text": text + "a"}
+    assert auth_client.post("/sessions/from-note", json=too_long).status_code == 422

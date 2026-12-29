@@ -5,7 +5,7 @@ shapes Terraform does. tests/test_table_specs.py fails if this drifts
 from the Terraform.
 
 Local dev:
-    AWS_ENDPOINT_URL_DYNAMODB=http://localhost:8001 python -m scripts.local_tables
+    python -m scripts.local_tables    # with AWS_ENDPOINT_URL_DYNAMODB set in .env
 """
 
 from typing import Any
@@ -60,7 +60,7 @@ def create_tables(dynamodb: Any) -> None:
 
 
 if __name__ == "__main__":
-    import boto3
+    from app.dynamo import dynamodb
 
-    create_tables(boto3.resource("dynamodb", region_name=get_settings().aws_region))
+    create_tables(dynamodb())
     print("Created tables:", ", ".join(TABLE_SPECS))

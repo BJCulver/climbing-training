@@ -19,18 +19,23 @@ M = TypeVar("M", bound=BaseModel)
 
 
 @lru_cache
-def _resource():
-    return boto3.resource("dynamodb", region_name=get_settings().aws_region)
+def dynamodb():
+    settings = get_settings()
+    return boto3.resource(
+        "dynamodb",
+        region_name=settings.aws_region,
+        endpoint_url=settings.aws_endpoint_url_dynamodb or None,
+    )
 
 
 def table(logical_name: str):
     """`table("sessions")` -> the boto3 Table named by TABLE_SESSIONS."""
-    return _resource().Table(getattr(get_settings(), f"table_{logical_name}"))
+    return dynamodb().Table(getattr(get_settings(), f"table_{logical_name}"))
 
 
 def reset_clients() -> None:
     """Drop cached boto3 resources/settings — tests call this between moto contexts."""
-    _resource.cache_clear()
+    dynamodb.cache_clear()
     get_settings.cache_clear()
 
 
@@ -61,6 +66,22 @@ def to_item(model: BaseModel, **keys: str) -> dict:
 
 def from_item(model_cls: type[M], item: dict) -> M:
     return model_cls.model_validate(_from_ddb(item))
+
+
+class ConflictError(Exception):
+    """The item changed since it was read, so nothing was written."""
+
+
+def write_together(writes: list[dict]) -> None:
+    """All of these writes or none (DynamoDB allows 100). ConflictError if a condition fails."""
+    client = dynamodb().meta.client
+    try:
+        client.transact_write_items(TransactItems=writes)
+    except client.exceptions.TransactionCanceledException as exc:
+        codes = {r["Code"] for r in exc.response["CancellationReasons"]}
+        if codes & {"ConditionalCheckFailed", "TransactionConflict"}:
+            raise ConflictError from exc
+        raise
 
 
 def query_all(tbl, **kwargs) -> Iterator[dict]:
